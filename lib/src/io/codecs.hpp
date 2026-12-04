@@ -13,7 +13,10 @@ namespace imglib::detail {
 // PNM (P2/P3 metin, P5/P6 ikili; 8 bit)
 [[nodiscard]] bool looksLikePNM(std::span<const std::uint8_t> bytes) noexcept;
 [[nodiscard]] Image decodePNM(std::span<const std::uint8_t> bytes);
-[[nodiscard]] std::vector<std::uint8_t> encodePNM(const Image& img);
+// Yazılacak tür: Auto → 1-2 kanal P5, 3-4 kanal P6. Gray → her zaman P5 (renkliyse BT.601 parlaklığı,
+// ops::grayscale ile aynı formül). Color → her zaman P6 (griyse değer üç kanala yazılır).
+enum class PnmKind { Auto, Gray, Color };
+[[nodiscard]] std::vector<std::uint8_t> encodePNM(const Image& img, PnmKind kind = PnmKind::Auto);
 
 // BMP (8 bit paletli, 24 bit, 32 bit; sıkıştırmasız)
 [[nodiscard]] bool looksLikeBMP(std::span<const std::uint8_t> bytes) noexcept;

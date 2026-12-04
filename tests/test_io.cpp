@@ -1,10 +1,12 @@
 // Dosya okuma / yazma: PNM ve BMP (elle yazılan), PNG ve JPEG (stb), Türkçe dosya adları.
 #include <imglib/io.hpp>
+#include <imglib/ops/point.hpp>
 
 #include "test_util.hpp"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -130,6 +132,50 @@ TEST(PNM, BadHeadersThrow) {
     EXPECT_THROW((void)imglib::decode(bytesOf("P6 0 4 255\n")), IOError);
 }
 
+TEST(PNM, HugeHeaderWithoutDataFailsBeforeAllocating) {
+    // Bozuk dosya taramasında bulundu: 19 baytlık "P6 13000 13000 255" başlığı önce yarım GB ayırıyordu.
+    // Veri yetmiyorsa artık ayırmadan "kesik" denir; sınırı aşan başlıkta bile ("çok büyük" yerine).
+    for (const char* header : {"P6 13000 13000 255\n", "P6 30000 30000 255\n", "P5 30000 30000 255\nab",
+                               "P2 30000 30000 255\n1 2 3", "P3 13000 13000 255\n1"}) {
+        try {
+            (void)imglib::decode(bytesOf(header));
+            ADD_FAILURE() << header;
+        } catch (const IOError& e) {
+            EXPECT_NE(std::string(e.what()).find("kesik"), std::string::npos) << header << ": " << e.what();
+        }
+    }
+}
+
+TEST(PNM, ExtensionDecidesGrayOrColor) {
+    // Arayüz simülasyonunda bulundu: renkli sonuç "x.pgm" adıyla P6 (renkli) yazılıyordu.
+    // .pgm her zaman gri (P5), .ppm her zaman renkli (P6), .pnm kanal sayısına göre.
+    const TempDir dir;
+    const Image color = pattern(7, 5, 3);
+    const Image gray = pattern(7, 5, 1);
+    const auto magic = [&](const char* name) {
+        std::ifstream in(dir.path() / name, std::ios::binary);
+        std::string m(2, '\0');
+        in.read(m.data(), 2);
+        return m;
+    };
+    imglib::save(color, dir.path() / "renkli.pgm");
+    EXPECT_EQ(magic("renkli.pgm"), "P5");
+    EXPECT_EQ(imglib::load(dir.path() / "renkli.pgm"), imglib::ops::grayscale(color)); // aynı parlaklık formülü
+
+    imglib::save(gray, dir.path() / "gri.ppm");
+    EXPECT_EQ(magic("gri.ppm"), "P6");
+    const Image back = imglib::load(dir.path() / "gri.ppm");
+    ASSERT_EQ(back.channels(), 3);
+    for (int c = 0; c < 3; ++c) EXPECT_EQ(back.at(3, 2, c), gray.at(3, 2));
+
+    imglib::save(color, dir.path() / "a.pnm");
+    imglib::save(gray, dir.path() / "b.PNM");
+    imglib::save(gray, dir.path() / "c.PGM");
+    EXPECT_EQ(magic("a.pnm"), "P6");
+    EXPECT_EQ(magic("b.PNM"), "P5");
+    EXPECT_EQ(imglib::load(dir.path() / "c.PGM"), gray);
+}
+
 // ---------------------------------------------------------------- BMP
 
 TEST(BMP, RoundTripColorWithRowPadding) {
@@ -253,6 +299,136 @@ TEST(JPEG, LowerQualityIsSmaller) {
 TEST(Decode, GarbageThrows) {
     EXPECT_THROW((void)imglib::decode(bytesOf("bu bir resim değil")), IOError);
     EXPECT_THROW((void)imglib::decode(std::vector<std::uint8_t>{}), IOError);
+}
+
+TEST(Decode, OnlyPngJpegAndBmpReachStb) {
+    // TGA'nın imzası yok: stb'de açık olsaydı bu 24 baytlık çöp 4000×3000'lik bir görüntüye "çözülürdü"
+    // (bozuk dosya taramasında 49 bayttan 13621×12320 piksel, 1,4 GB). RLE'de stb eksik veriyi sessizce
+    // sıfırla doldurur. Artık tanınmayan biçim.
+    std::vector<std::uint8_t> tga{0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0}; // tür 10: RLE sıkıştırmalı RGB
+    put16(tga, 4000);
+    put16(tga, 3000);
+    tga.insert(tga.end(), {24, 0, 1, 2, 3, 4, 5, 6});
+    EXPECT_THROW((void)imglib::decode(tga), IOError);
+}
+
+TEST(Decode, OversizedHeaderIsRejectedBeforeDecoding) {
+    // Başlıktaki boyut sınırı aşıyorsa pikseller hiç çözülmez (eskiden stb önce yüzlerce MB ayırıyordu).
+    auto png = imglib::encode(pattern(4, 4, 3), FileFormat::PNG);
+    const auto setBE32 = [&png](std::size_t off, std::uint32_t v) {
+        for (std::size_t i = 0; i < 4; ++i) png[off + i] = static_cast<std::uint8_t>(v >> (24 - 8 * i));
+    };
+    // IHDR genişlik ve yükseklik (stb CRC'ye bakmaz). 16000² · 3 bayt stb'nin kendi sınırının (2^30) altında,
+    // bizimkinin (2^29 değer) üstünde: stb eskiden 768 MB ayırıp sonra "Corrupt PNG" diyordu.
+    setBE32(16, 16000);
+    setBE32(20, 16000);
+    try {
+        (void)imglib::decode(png);
+        ADD_FAILURE() << "IOError bekleniyordu";
+    } catch (const IOError& e) {
+        EXPECT_NE(std::string(e.what()).find("16000×16000"), std::string::npos) << e.what();
+    }
+    setBE32(16, 30000); // stb'nin sınırı: başlıkta durur, nedeni söyler
+    setBE32(20, 30000);
+    try {
+        (void)imglib::decode(png);
+        ADD_FAILURE() << "IOError bekleniyordu";
+    } catch (const IOError& e) {
+        EXPECT_NE(std::string(e.what()).find("too large"), std::string::npos) << e.what();
+    }
+    setBE32(16, 40000); // kenar sınırı (32768)
+    EXPECT_THROW((void)imglib::decode(png), IOError);
+}
+
+namespace {
+
+std::size_t findBytes(const std::vector<std::uint8_t>& v, std::initializer_list<std::uint8_t> what) {
+    const auto it = std::search(v.begin(), v.end(), what.begin(), what.end());
+    EXPECT_NE(it, v.end());
+    return static_cast<std::size_t>(it - v.begin());
+}
+
+void setBigEndian(std::vector<std::uint8_t>& v, std::size_t off, std::uint32_t x, int bytes) {
+    for (int i = 0; i < bytes; ++i)
+        v[off + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(x >> (8 * (bytes - 1 - i)));
+}
+
+void expectTruncated(const std::vector<std::uint8_t>& bytes, const char* what) {
+    try {
+        const Image img = imglib::decode(bytes);
+        ADD_FAILURE() << what << ": IOError bekleniyordu, " << img.width() << "×" << img.height() << " çözüldü";
+    } catch (const IOError& e) {
+        EXPECT_NE(std::string(e.what()).find("kesik"), std::string::npos) << what << ": " << e.what();
+    }
+}
+
+} // namespace
+
+TEST(Decode, TinyFileCannotClaimHugeImage) {
+    // Boyut sınırlara sığsa da veri o boyuta yetmeli. stb eksik veriyi sıfırla (JPEG'de griyle) doldurur ya da
+    // belleği veriden önce ayırır: bozuk dosya taramasında 42–766 baytlık JPEG ve BMP'ler 13000×13000'lik
+    // görüntülere "çözülüyordu" (1,4 GB), 180 baytlık bir PNG 931 MB ayırtıyordu.
+    auto jpg = imglib::encode(gradient(40, 24), FileFormat::JPEG, 80);
+    const std::size_t sof = findBytes(jpg, {0xFF, 0xC0}); // SOF0: uzunluk(2) kesinlik(1) yükseklik(2) genişlik(2)
+    setBigEndian(jpg, sof + 5, 3000, 2);
+    setBigEndian(jpg, sof + 7, 4000, 2);
+    expectTruncated(jpg, "JPEG");
+
+    auto png = imglib::encode(pattern(4, 4, 3), FileFormat::PNG);
+    setBigEndian(png, 16, 4000, 4); // IHDR genişlik, yükseklik
+    setBigEndian(png, 20, 3000, 4);
+    expectTruncated(png, "PNG başlığı");
+
+    auto idat = imglib::encode(pattern(4, 4, 3), FileFormat::PNG);
+    setBigEndian(idat, findBytes(idat, {'I', 'D', 'A', 'T'}) - 4, 0x37000000, 4); // IDAT uzunluğu: 922 MB
+    expectTruncated(idat, "PNG IDAT");
+
+    // stb'ye giden BMP türleri: 1, 4, 16 bit ve OS/2 başlığı; 16 bayt veri.
+    for (const auto& [bpp, palette] : {std::pair{1, 2}, std::pair{4, 16}, std::pair{16, 0}}) {
+        auto bmp = bmpHeader(4000, 3000, bpp, 54 + 4 * static_cast<std::uint32_t>(palette));
+        bmp.resize(bmp.size() + 4 * static_cast<std::size_t>(palette) + 16, 0);
+        expectTruncated(bmp, ("BMP " + std::to_string(bpp) + " bit").c_str());
+    }
+    std::vector<std::uint8_t> os2{'B', 'M'};
+    for (std::uint32_t x : {0u, 0u, 26u, 12u}) put32(os2, x); // boyut, ayrılmış, veri ofseti, başlık (12 bayt)
+    for (std::uint32_t x : {4000u, 3000u, 1u, 24u}) put16(os2, x);
+    os2.resize(os2.size() + 16, 0);
+    expectTruncated(os2, "BMP OS/2");
+
+    auto twoBit = bmpHeader(4, 4, 2, 54 + 16); // ne bizim ne stb'nin desteklediği derinlik
+    twoBit.resize(twoBit.size() + 16 + 16, 0);
+    try {
+        (void)imglib::decode(twoBit);
+        ADD_FAILURE() << "IOError bekleniyordu";
+    } catch (const IOError& e) {
+        EXPECT_NE(std::string(e.what()).find("bit derinliği (2)"), std::string::npos) << e.what();
+    }
+}
+
+TEST(Decode, HighlyCompressedFilesStillOpen) {
+    // Veri yeterliliği sınırları geçerli dosyaları reddetmemeli: tek renk, en yüksek sıkıştırma.
+    const Image black(3000, 2000, 1);
+    EXPECT_EQ(imglib::decode(imglib::encode(black, FileFormat::PNG)), black);
+    const auto jpg = imglib::encode(Image(2048, 2048, 1), FileFormat::JPEG, 10);
+    EXPECT_LT(jpg.size(), 2048u * 2048u / 32u); // piksel başına 1/32 bayttan az
+    const Image back = imglib::decode(jpg);
+    EXPECT_EQ(back.width(), 2048);
+    EXPECT_EQ(back.height(), 2048);
+
+    // OS/2 başlıklı 2×2, 24 bit (satır 6 + 2 dolgu bayt) ve 1 bit (siyah-beyaz palet) BMP'ler stb'ye gider.
+    std::vector<std::uint8_t> os2{'B', 'M'};
+    for (std::uint32_t x : {0u, 0u, 26u, 12u}) put32(os2, x);
+    for (std::uint32_t x : {2u, 2u, 1u, 24u}) put16(os2, x);
+    os2.insert(os2.end(), {0, 0, 255, 0, 255, 0, 0, 0, 255, 0, 0, 255, 255, 255, 0, 0});
+    const Image o = imglib::decode(os2);
+    EXPECT_EQ(o.width(), 2);
+    EXPECT_EQ(o.at(0, 1, 0), 255); // alt satır önce: (0,1) kırmızı
+    auto oneBit = bmpHeader(9, 2, 1, 54 + 8, 2); // 9 piksel → 2 bayt → 4'e dolgu
+    oneBit.insert(oneBit.end(), {0, 0, 0, 0, 255, 255, 255, 0, 0xFF, 0x80, 0, 0, 0x00, 0x00, 0, 0});
+    const Image b = imglib::decode(oneBit);
+    EXPECT_EQ(b.width(), 9);
+    EXPECT_EQ(b.at(8, 1, 0), 255); // ilk satır (alttaki) dokuzuncu bit = 1 → beyaz
+    EXPECT_EQ(b.at(8, 0, 0), 0);
 }
 
 TEST(Encode, EmptyImageThrows) {

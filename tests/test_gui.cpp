@@ -1048,6 +1048,81 @@ private slots:
         QCOMPARE(imglib::Pipeline::parse(std::string_view(twice.constData(), static_cast<std::size_t>(twice.size()))).size(),
                  std::size_t{2});
     }
+
+    void redoAndRecipeDoNotApplyTwice() {
+        // Uygula → Geri al → İleri al: varılan hâlin son adımı paneldeki filtre ve ayarların ta kendisi. Önizleme
+        // Uygula'dan hemen sonraki gibi bekler; yoksa sonuç ve Kaydet filtrenin iki kez uygulanmışı olurdu
+        // (arayüz simülasyonunda bulundu: Canny → Geri al → İleri al → 9610 kenar pikseli, tek Canny 5239).
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        MainWindow w;
+        const Ui ui{w};
+        w.openSample();
+        QString error;
+        QVERIFY2(w.applyStep("brightness_contrast brightness=40", &error), qPrintable(error));
+        const QImage applied = ui.before()->image();
+
+        QVERIFY(w.undo()); // uygulanmadan önceki gibi: filtre yine önizlenir
+        w.flushPreview();
+        QCOMPARE(ui.after()->image(), applied);
+
+        QVERIFY(w.redo());
+        w.flushPreview();
+        QCOMPARE(ui.before()->image(), applied);
+        QCOMPARE(ui.after()->image(), applied); // ikinci kez uygulanmadı
+        QTRY_VERIFY2(ui.afterTitle().contains(QStringLiteral("F5")), qPrintable(ui.afterTitle()));
+        const QString outPath = dir.filePath(QStringLiteral("sonuç.png"));
+        QVERIFY2(w.saveResult(outPath, 92, &error), qPrintable(error));
+        QVERIFY(imglib::load(pathOf(outPath)) == *w.history().current());
+
+        // Geçmiş listesinden gidince de: orijinalde önizleme var, uygulanmış adımda yok.
+        ui.history()->setCurrentRow(0);
+        w.flushPreview();
+        QCOMPARE(ui.after()->image(), applied);
+        ui.history()->setCurrentRow(1);
+        w.flushPreview();
+        QCOMPARE(ui.after()->image(), applied);
+
+        // F5 açık istektir: bilerek bir kez daha önizlenir.
+        ui.action("previewAction")->trigger();
+        w.flushPreview();
+        QVERIFY(ui.after()->image() != applied);
+
+        // Son adımı paneldeki filtre olan bir tarif uygulanınca da sonuç iki kez filtrelenmiş görünmez.
+        const QString recipePath = dir.filePath(QStringLiteral("tarif.txt"));
+        {
+            QFile file(recipePath);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("invert\nbrightness_contrast brightness=40\n");
+        }
+        w.openSample();
+        QVERIFY2(w.selectFilter("brightness_contrast brightness=40", &error), qPrintable(error));
+        QVERIFY2(w.applyRecipe(recipePath, &error), qPrintable(error));
+        w.flushPreview();
+        QCOMPARE(w.history().position(), std::size_t{2});
+        QCOMPARE(ui.after()->image(), ui.before()->image());
+    }
+
+    void orphanedBackgroundPreviewIsNotSaved() {
+        // Geri al arka planda bir önizleme başlatır; o hesap sürerken İleri al + Kaydet. Başka bir girdinin
+        // sahipsiz kalan hesabı, bekletilen önizlemeyi başlatmamalı (yoksa kayıt iki kez filtrelenmiş olurdu).
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString input = dir.filePath(QStringLiteral("büyük.png"));
+        imglib::save(pattern(2400, 1600, 3), pathOf(input));
+        MainWindow w;
+        QString error;
+        QVERIFY2(w.openFile(input, &error), qPrintable(error));
+        QVERIFY2(w.applyStep("bilateral", &error), qPrintable(error)); // yavaş filtre: arka plan işi uzun sürer
+        const imglib::Image applied = *w.history().current();
+
+        QVERIFY(w.undo());
+        QVERIFY(w.isPreviewBusy()); // olay döngüsü dönmedi: hesap hâlâ sürüyor
+        QVERIFY(w.redo());
+        const QString outPath = dir.filePath(QStringLiteral("sonuç.png"));
+        QVERIFY2(w.saveResult(outPath, 92, &error), qPrintable(error));
+        QVERIFY(imglib::load(pathOf(outPath)) == applied);
+    }
 };
 
 QTEST_MAIN(GuiTest)

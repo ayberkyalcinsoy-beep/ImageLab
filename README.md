@@ -212,9 +212,18 @@ sıralıdır. Ölçümün tamamı ve nedenleri: [docs/RAPOR.md](docs/RAPOR.md) �
 
 ## Testler
 
-`ctest --preset release`: 167 test. Kütüphane için 154 GoogleTest (özellik testleri, yavaş başvuru uygulamalarıyla
-karşılaştırma, iş parçacığı sayısından bağımsızlık, dosya gidiş-dönüşleri, hatalı girdiler), komut satırı için 12 test ve
-pencereyi ekransız sürerek kullanıcı gibi tıklayan 31 Qt Test arayüz testi. Ayrıntı: [docs/RAPOR.md](docs/RAPOR.md) §11.
+`ctest --preset release`: 173 test. Kütüphane için 160 GoogleTest (özellik testleri, yavaş başvuru uygulamalarıyla
+karşılaştırma, iş parçacığı sayısından bağımsızlık, dosya gidiş-dönüşleri, hatalı ve bozuk girdiler), komut satırı için 12 test
+ve pencereyi ekransız sürerek kullanıcı gibi tıklayan 33 Qt Test arayüz testi. Ayrıntı: [docs/RAPOR.md](docs/RAPOR.md) §11.
+
+`tests/sim/` içindeki üç tarama betiği gerçek programları arka planda binlerce kez çalıştırır. İsteğe bağlıdır ve Python 3 ile
+Pillow ister. Taramalar şunları sınar:
+
+- filtrelerin uç değerleri;
+- 8771 bozuk dosya;
+- ekransız sürülen arayüzün sonuçlarının komut satırıyla aynı olması.
+
+Nasıl çalıştırılacağı [tests/sim/README.md](tests/sim/README.md) dosyasında.
 
 ## Ekran görüntüleri
 

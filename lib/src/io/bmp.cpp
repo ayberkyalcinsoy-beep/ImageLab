@@ -11,6 +11,7 @@
 
 #include <array>
 #include <limits>
+#include <string>
 
 namespace imglib::detail {
 namespace {
@@ -47,6 +48,18 @@ std::size_t rowStride(int bitsPerPixel, int width) {
     return ((static_cast<std::size_t>(bitsPerPixel) * static_cast<std::size_t>(width) + 31) / 32) * 4;
 }
 
+// Piksel verisi başlıktaki boyuta yetiyor mu? Bellek ayırmadan önce, stb_image'a bırakılan türlerde de
+// (1, 4, 16 bit, OS/2 başlığı, başka maskeler) bakılır: stb görüntünün belleğini veriye bakmadan ayırır, eksik
+// veriyi sıfırla doldurur. Yoksa 42 baytlık bir dosya 13000×13000'lik siyah bir görüntüye "çözülürdü"
+// (bozuk dosya taraması: 1,4 GB bellek, 10 s).
+void requirePixelData(std::span<const std::uint8_t> b, std::uint32_t dataOffset, int bpp, int width, int height) {
+    if (bpp != 1 && bpp != 4 && bpp != 8 && bpp != 16 && bpp != 24 && bpp != 32)
+        throw IOError("BMP: desteklenmeyen bit derinliği (" + std::to_string(bpp) + ")");
+    if (dataOffset > b.size() ||
+        rowStride(bpp, width) * static_cast<std::size_t>(height) > b.size() - dataOffset)
+        throw IOError("BMP: dosya kesik (piksel verisi eksik)");
+}
+
 } // namespace
 
 bool looksLikeBMP(std::span<const std::uint8_t> b) noexcept {
@@ -57,7 +70,11 @@ std::optional<Image> decodeBMP(std::span<const std::uint8_t> b) {
     if (!looksLikeBMP(b)) throw IOError("BMP: geçersiz başlık");
     const std::uint32_t dataOffset = read32(b, 10);
     const std::uint32_t dibSize = read32(b, 14);
-    if (dibSize < 40) return std::nullopt; // eski OS/2 başlığı → stb_image
+    if (dibSize < 40) {
+        // Eski OS/2 başlığı (12 bayt, 16 bitlik boyutlar) → stb_image; önce veri yetiyor mu?
+        if (dibSize == 12) requirePixelData(b, dataOffset, read16(b, 24), read16(b, 18), read16(b, 20));
+        return std::nullopt;
+    }
 
     const std::int32_t width = read32s(b, 18);
     const std::int32_t rawHeight = read32s(b, 22);
@@ -74,19 +91,17 @@ std::optional<Image> decodeBMP(std::span<const std::uint8_t> b) {
     const int height = topDown ? -rawHeight : rawHeight;
     if (height > kMaxDimension) throw IOError("BMP: geçersiz boyut");
 
-    if (bpp != 8 && bpp != 24 && bpp != 32) return std::nullopt;
+    if (compression != kBiRgb && compression != kBiBitfields) return std::nullopt; // RLE vb.: stb reddeder
+    requirePixelData(b, dataOffset, bpp, width, height); // stb'ye gidecek olsa da
+    if (bpp != 8 && bpp != 24 && bpp != 32) return std::nullopt; // 1, 4, 16 bit → stb_image
     if (compression == kBiBitfields) {
         if (bpp != 32) return std::nullopt;
         // Standart BGRA maskeleri dışındakileri stb_image'a bırak. Maskeler 54. bayttan başlar.
         if (read32(b, 54) != 0x00FF0000u || read32(b, 58) != 0x0000FF00u || read32(b, 62) != 0x000000FFu)
             return std::nullopt;
-    } else if (compression != kBiRgb) {
-        return std::nullopt; // RLE vb.
     }
 
     const std::size_t stride = rowStride(bpp, width);
-    if (dataOffset > b.size() || stride * static_cast<std::size_t>(height) > b.size() - dataOffset)
-        throw IOError("BMP: dosya kesik (piksel verisi eksik)");
 
     // 8 bit: palet (BGRA girdileri). Palet griyse tek kanallı görüntü üretilir.
     std::vector<std::array<std::uint8_t, 3>> palette;

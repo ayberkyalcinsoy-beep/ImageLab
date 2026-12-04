@@ -2,8 +2,10 @@
 // imglib — dosya okuma / yazma.
 //
 // Kendi yazdığımız kodlayıcılar: PNM (PGM/PPM: P2, P3, P5, P6) ve BMP (8/24/32 bit, sıkıştırmasız).
-// PNG / JPEG (ve TGA, GIF gibi diğerleri) stb_image ile çözülür; PNG / JPEG stb_image_write ile yazılır.
-// Okunan görüntüler 1 (gri) veya 3 (RGB) kanallıdır; alfa kanalı beyaz zemine karıştırılır.
+// PNG / JPEG (ve bizimkinin çözmediği BMP türleri) stb_image ile çözülür; PNG / JPEG stb_image_write ile
+// yazılır. Başka biçimler (TGA, GIF, ...) kapalıdır. Okunan görüntüler 1 (gri) veya 3 (RGB) kanallıdır;
+// alfa kanalı beyaz zemine karıştırılır. Bozuk ya da sınırları aşan dosyalar IOError verir; başlıktaki
+// boyut önce denetlenir, veri yetmiyorsa piksel belleği hiç ayrılmaz.
 
 #include <imglib/Image.hpp>
 
@@ -36,6 +38,8 @@ enum class FileFormat { PNM, BMP, PNG, JPEG };
 [[nodiscard]] std::vector<std::uint8_t> encode(const Image& img, FileFormat format, int jpegQuality = 92);
 
 // Dosyadan oku / dosyaya yaz. Yol std::filesystem::path olduğu için Türkçe karakterli adlar sorunsuzdur.
+// save'de biçim uzantıdan gelir; PNM'de uzantı türü de belirler: .pgm her zaman gri (P5; renkliyse
+// ops::grayscale ile aynı BT.601 parlaklığı), .ppm her zaman renkli (P6), .pnm kanal sayısına göre.
 [[nodiscard]] Image load(const std::filesystem::path& file);
 void save(const Image& img, const std::filesystem::path& file, int jpegQuality = 92);
 

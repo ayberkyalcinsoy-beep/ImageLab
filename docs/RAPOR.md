@@ -28,13 +28,14 @@ Projede neler var:
   koduna dokunulmaz. Arayüzde kaydedilen tarif, komut satırında bayt bayt aynı sonucu verir.
 - **Çok çekirdek.** 16 iş parçacığında 39 filtrenin toplam süresi 5,7 kat kısalır (medyanda 11,4 kat). Sonuç, iş parçacığı
   sayısından bağımsızdır.
-- **167 otomatik test.** Release ve Debug derlemeleri `-Wall -Wextra -Wpedantic` ile uyarı vermeden derlenir.
+- **173 otomatik test ve simülasyon taramaları.** Release ve Debug derlemeleri `-Wall -Wextra -Wpedantic` ile uyarı vermeden
+  derlenir. Arka planda çalışan taramalar uygulamayı 14 000'den fazla kez, binlerce bozuk dosya ve uç ayarla çalıştırır (§11).
 - **Kurulumsuz paket.** Zip açılır ve `ImageLab.exe` çalışır; MSYS2 ya da Qt kurmak gerekmez.
 
 | | |
 |---|---|
-| Kaynak kod (boş olmayan satır) | ≈ 14 300: kütüphane 4400 · uygulamalar 5358 · testler 3101 · araçlar 1419 |
-| Testler | 154 GoogleTest (47 grup) · 12 komut satırı · 31 arayüz testi (Qt Test; ctest'te toplam 167 girdi) |
+| Kaynak kod (boş olmayan satır) | ≈ 14 650 satır C++: kütüphane 4534 · uygulamalar 5372 · testler 3326 · araçlar 1419. Ayrıca 630 satır Python (tarama betikleri) |
+| Testler | 160 GoogleTest (47 grup) · 12 komut satırı · 33 arayüz testi (Qt Test; ctest'te toplam 173 girdi) · 3 simülasyon taraması |
 | Örnek görüntüler | 20 tane, `samples/` içinde, hepsi kodla çizildi (`tools/gen_samples.cpp`) |
 | Araçlar | GCC 16.2 (MSYS2 UCRT64) · CMake 4.5 + Ninja · Qt 6.12 · GoogleTest 1.17 · C++20 |
 | Geliştirme | 8 faz (0–7), her faz ayrı commit ([PLAN.md](../PLAN.md) §10) |
@@ -76,7 +77,7 @@ flowchart TB
 | `lib/` | Kütüphane: `Image`, `memory`, `parallel`, `Kernel`, `io/`, `Filter`, `FilterRegistry`, `Pipeline`, `ops/` (7 modül), `builtin_filters.cpp` |
 | `apps/cli/` | `imglib-cli` |
 | `apps/gui/` | `imagelab_gui` kütüphanesi (11 bileşen) ve ince `main.cpp`; çıktısı `ImageLab.exe` |
-| `tests/` | GoogleTest, Qt Test ve komut satırı testleri |
+| `tests/` | GoogleTest, Qt Test ve komut satırı testleri; `tests/sim/`: simülasyon taramaları (Python, §11) |
 | `tools/` | Örnek görüntü üreticisi (`gen_samples.cpp`) ve simge üreticisi (`make_icon.cpp`) |
 | `samples/`, `docs/`, `scripts/` | Deneme görüntüleri; bu rapor ve görselleri; dağıtım scripti |
 
@@ -123,10 +124,23 @@ using ImageF = BasicImage<float>;            // ara hesap: konvolüsyon, türev
 | Biçim | Okuma | Yazma | Kod |
 |---|---|---|---|
 | PNG, JPEG | stb_image | stb_image_write (JPEG kalitesi 1–100) | `io/stb.cpp` |
-| BMP | 8, 24 ve 32 bit, sıkıştırmasız | 24 bit; gri görüntü 8 bit paletli | `io/bmp.cpp`, elle yazıldı |
-| PGM / PPM | P2, P3, P5, P6 | P5, P6 | `io/pnm.cpp`, elle yazıldı |
+| BMP | 8, 24 ve 32 bit, sıkıştırmasız (1, 4, 16 bit ve OS/2 başlığı stb'ye bırakılır) | 24 bit; gri görüntü 8 bit paletli | `io/bmp.cpp`, elle yazıldı |
+| PGM / PPM | P2, P3, P5, P6 | `.pgm` her zaman P5 (gri), `.ppm` her zaman P6 (renkli), `.pnm` kanala göre | `io/pnm.cpp`, elle yazıldı |
 
 - Okurken biçim dosyanın ilk baytlarına bakılarak anlaşılır, uzantı yanlış olsa da dosya açılır. Yazarken biçimi uzantı belirler.
+  Renkli bir sonuç `.pgm` adıyla kaydedilirse gri tonlama filtresiyle aynı BT.601 formülüyle griye çevrilir. Gri bir sonuç
+  `.ppm` adıyla kaydedilirse değer üç kanala yazılır.
+- **Bozuk dosyalara karşı.** stb'de yalnızca PNG, JPEG ve BMP çözücüleri derlenir. TGA gibi imzası olmayan bir biçim açık
+  kalsaydı, rastgele bir dosya ona benzeyip dev bir görüntüye "çözülebilirdi". Pikseller çözülmeden ve bellek ayrılmadan
+  önce başlığa iki şey sorulur: boyut sınırlara (§3) sığıyor mu, dosyadaki veri bu boyuta yetiyor mu? İkinci soru gerekli,
+  çünkü stb belleği veriye bakmadan ayırır, eksik veriyi de sıfırla (JPEG'de griyle) doldurur. Veri biçime göre ölçülür:
+  - PNM ve BMP'de piksel baytları doğrudan sayılır (stb'ye bırakılan BMP türlerinde de).
+  - PNG'de IDAT parçalarının uzunlukları toplanır. Deflate en çok 1032 kat açabildiği için toplamın 1032 katı, piksel
+    verisine yetmelidir.
+  - JPEG'de her 8×8 blok en az 1 bit tutar, bu yüzden dosya w·h/512 bayttan küçük olamaz. Kesik ama işe yarar dosyalar
+    açılabilsin diye iki kat pay bırakılır.
+
+  Bozuk dosya taraması (§11) 8771 bozuk dosyada bu kuralları sınar.
 - Dosya önce `std::ifstream` ile belleğe okunur, sonra çözülür. Yol `std::filesystem::path` olarak tutulduğu için
   `kış_manzarası.jpg` gibi Türkçe karakterli adlar Windows'ta da açılır; UTF-8 metinle çağrılan `fopen` bunları açamazdı.
 - BMP'nin üç tuzağı var: satırlar alttan üste yazılır, her satır 4 bayta tamamlanır, renk sırası BGR'dir. Başlık alan alan
@@ -594,13 +608,13 @@ Seçenekli parametreler sıra numarasıyla verilir (`interp=0`); her seçeneğin
 
 ## 11. Testler
 
-Testlerin hepsi `ctest --preset release` komutuyla çalışır; Release ve Debug derlemelerinde 167/167 geçiyor.
+Testlerin hepsi `ctest --preset release` komutuyla çalışır; Release ve Debug derlemelerinde 173/173 geçiyor.
 
 | Grup | Sayı | Ne sınanıyor |
 |---|---:|---|
-| Kütüphane (GoogleTest) | 154 test, 47 grup | Görüntü tipi, bellek, dosya biçimleri, her işlem, filtre API'si, tarifler, iş parçacıkları |
+| Kütüphane (GoogleTest) | 160 test, 47 grup | Görüntü tipi, bellek, dosya biçimleri, her işlem, filtre API'si, tarifler, iş parçacıkları |
 | Komut satırı | 12 | Çıkış kodları, `--list`, `--bench`, para ve şekil sayma, belge tarama, Türkçe dosya adı, gri PGM |
-| Arayüz (Qt Test, ekransız) | 31 | Pencere kullanıcı gibi sürülür: tıklama, sürükleme, kısayol, sürükle-bırak |
+| Arayüz (Qt Test, ekransız) | 33 | Pencere kullanıcı gibi sürülür: tıklama, sürükleme, kısayol, sürükle-bırak |
 
 Kullanılan yaklaşımlar:
 
@@ -613,7 +627,8 @@ Kullanılan yaklaşımlar:
 - **İş parçacığı bağımsızlığı.** 27 işlem ve kip, farklı iş parçacığı sayılarında bayt bayt aynı çıkmalıdır. Havuz ayrıca
   arka arkaya 2000 çağrıyla ve 4 iş parçacığından aynı anda gelen çağrılarla sınanır.
 - **Dosya biçimleri.** PNM, BMP ve PNG için kaydedip geri okuma; BMP satır dolgusu (tek genişlik), gri BMP paleti, bozuk
-  başlıkta hata, UTF-8 yol.
+  başlıkta hata, UTF-8 yol. Her biçimde küçük bir dosyanın başlığı dev bir boyut yazabilir; bu dosya reddedilmeli ama
+  tek renkli, çok sıkışmış geçerli dosyalar açılmalı.
 - **Hata yönetimi.** Aralık dışı parametre, bilinmeyen anahtar, olmayan dosya ve dev boyut, anlaşılır bir mesajla
   `std::invalid_argument` ya da `IOError` vermelidir.
 - **Arayüz testleri** şunları sınar:
@@ -621,9 +636,34 @@ Kullanılan yaklaşımlar:
   - Önizleme arka planda mı hesaplanıyor?
   - Geri al ve ileri al doğru çalışıyor mu?
   - Kaydedilen tarif, kaydedilen görüntüyle aynı sonucu veriyor mu?
-  - Uygula'dan sonra Kaydet filtreyi iki kez uyguluyor mu?
+  - Uygula'dan sonra (ya da Geri al → İleri al'dan, tarif uygulamaktan sonra) Kaydet filtreyi iki kez uyguluyor mu?
   - Uzun başlık kısalıyor mu?
   - 20 örnek görüntünün her biri açılıyor mu?
+
+### Simülasyon taramaları
+
+Birim testleri tek tek durumları sınar. Taramalar ise gerçek `imglib-cli.exe` ve `ImageLab.exe` dosyalarını binlerce kez
+çalıştırır. Arayüz ekransız açılır (`QT_QPA_PLATFORM=offscreen`), ekranda pencere görünmez. Betikler `tests/sim/` içinde
+(Python 3 + Pillow). Bir çalıştırma şu durumlarda sorun sayılır:
+
+- çökme: çıkış kodu 0, 1 ya da 2 dışında bir şey;
+- 90 saniyeyi aşan takılma;
+- 1 MB'tan küçük bir dosya için 400 MB'tan fazla bellek;
+- yanlış sonuç.
+
+| Tarama | Çalıştırma | Ne yapılıyor |
+|---|---:|---|
+| Filtre uç değerleri (`cli_params.py`) | 1860 | Her filtre varsayılan ayarla 20 örnekte; her parametre en küçük ve en büyük değerinde 1×1, 1×64, 64×1, 2×3 gri, 17×13 RGBA ve 97×61 görüntülerde; ayrıca tek ve çok iş parçacığında sonuç baytları karşılaştırılır |
+| Bozuk dosyalar (`corrupt_files.py`) | 8771 + 3821 | 22 sağlam tohum dosyadan (PNM'nin 4 türü, 8 tür BMP, 5 tür PNG, 5 tür JPEG) kesmeler, rastgele bayt bozmaları, başlık alanlarına uç değerler ve iki kenarı birden büyük başlıklar türetilir. Dosyalar önce komut satırında, sonra bir kısmı arayüzde açılır. Tohumların hepsi açılmalı |
+| Arayüz (`gui_sweep.py`) | 339 | Her örnek × 3 karşılaştırma kipi; her filtrede arayüzün kaydettiği sonuç = komut satırının sonucu (piksel piksel); tarif kaydet → komut satırında ve arayüzde uygula; 5 kayıt biçimi; 1×1'den 16384×2'ye tuhaf boyutlar; 14 hatalı girdi (doğru mesajla reddedilmeli) |
+
+Taramalara ek olarak uygulama bir kez de elle, gerçek bir kullanıcı gibi tıklanarak denendi. §12'deki son yedi hatadan altısını
+bu deneme ve taramalar buldu. Yedincisi (sahipsiz kalan önizleme hesabı) o sırada arayüz kodu okunurken bulundu.
+Düzeltmelerden sonra taramaların hiçbirinde sorun kalmadı:
+
+- çökme, takılma ya da aşırı bellek yok;
+- sağlam dosyaların hepsi açılıyor;
+- arayüz ile komut satırı bütün filtrelerde aynı sonucu veriyor.
 
 ## 12. Bulunan hatalar ve dersler
 
@@ -631,7 +671,7 @@ Geliştirme sırasında bulunup düzeltilen gerçek hatalar. Çoğu önce başar
 
 | Sorun | Neden | Çözüm | Güvence |
 |---|---|---|---|
-| Uygula'dan sonra Kaydet, filtreyi bir kez daha uygulayıp kaydediyordu | Canlı önizleme yeni girdide (uygulanmış sonuçta) aynı filtreyi yeniden hesaplıyordu | Uygula'dan sonra önizleme bekletilir; ayar değişikliği, filtre seçimi, F5 ya da geçmişte gezinme beklemeyi bitirir | `applyThenSaveDoesNotApplyTwice` |
+| Uygula'dan sonra Kaydet, filtreyi bir kez daha uygulayıp kaydediyordu | Canlı önizleme yeni girdide (uygulanmış sonuçta) aynı filtreyi yeniden hesaplıyordu | Uygula'dan sonra önizleme bekletilir; ayar değişikliği, filtre seçimi, F5 ya da başka bir adıma gitmek beklemeyi bitirir | `applyThenSaveDoesNotApplyTwice` |
 | Nesne sayma ile bağlı bileşenlerde "Çıktı" seçeneklerinin sırası tersti | İki filtre ayrı ayrı yazılmıştı | Sıra aynı yapıldı: 0 = renkli etiketler, 1 = görüntü üzerinde | `Presets.OutputChoiceMeansTheSameInBothFilters` |
 | `--list` aralıkları bilimsel gösterimle yazıyordu (1e+05) | En kısa gösterimi seçen `std::to_chars` | Tam sayılar sabit gösterimle yazılır (100000) | `formatNumber` testleri |
 | `--bench` tablosu uzun adlarda kayıyordu | Türkçe harfler UTF-8'de 2 bayt tutar; bayt sayısı görünen genişliğe eşit değil | Görünen uzunluk hesaplanır, uzun adlar "…" ile kısaltılır | Elle denendi |
@@ -644,6 +684,13 @@ Geliştirme sırasında bulunup düzeltilen gerçek hatalar. Çoğu önce başar
 | Proje klasörünün adında Türkçe ı vardı (`ımage_lab`) | ASCII dışı yollar bazı derleme ve dağıtım araçlarında sorun çıkarabilir | Klasörün adı `ImageLab` oldu | — |
 | `windeployqt` "Process failed to start" hatası veriyordu | `--translations` seçeneği qt6-tools paketindeki `lconvert`'i istiyor | `--no-translations`; Qt'nin Türkçe çevirisi doğrudan kopyalanır | Duman testi |
 | Dağıtım scriptinde Türkçe metinler bozuluyordu | Windows PowerShell 5.1, BOM'suz dosyayı sistem kod sayfasıyla okur | Script UTF-8 BOM ile kaydedildi | — |
+| Uygula → Geri al → İleri al'dan (ya da tarif uygulamaktan) sonra Kaydet, filtreyi yine iki kez uyguluyordu | Bekletme yalnızca Uygula'da kuruluyordu; varılan hâlin son adımı paneldeki filtre olsa da önizleme yeniden hesaplanıyordu | Son adım paneldeki filtre ve ayarların aynısıysa önizleme Uygula'daki gibi bekletilir | `redoAndRecipeDoNotApplyTwice` |
+| Arka planda sahipsiz kalan bir önizleme hesabı, bekletilen önizlemeyi başlatabiliyordu | Geri al ile başlayan hesap, İleri al'dan sonra da "sürüyor" sayılıyordu | Yalnızca bu girdi ve bu filtre için süren hesap beklenir | `orphanedBackgroundPreviewIsNotSaved` |
+| Renkli sonuç `.pgm` adıyla kaydedilince renkli PPM (P6), gri sonuç `.ppm` adıyla gri PGM (P5) yazılıyordu | PNM türü uzantıya değil kanal sayısına göre seçiliyordu | Türü uzantı belirler; renkli → gri dönüşümü BT.601 ile (§4) | `PNM.ExtensionDecidesGrayOrColor` |
+| 49 baytlık bozuk bir PPM, 13621×12320'lik bir görüntüye "çözülüyordu" (1,4 GB, 13 s) | stb'de TGA açıktı. TGA'nın imzası yok, bozuk dosya TGA sanıldı, eksik veri sıfırla dolduruldu | stb'de yalnızca PNG, JPEG ve BMP derlenir | `Decode.OnlyPngJpegAndBmpReachStb` |
+| 19 baytlık bir PNM başlığı (`P6 13000 13000 255`) 486 MB bellek ayırtıyordu | Görüntü, veri okunmadan önce kuruluyordu | Önce veri sayılır, sonra bellek ayrılır | `PNM.HugeHeaderWithoutDataFailsBeforeAllocating` |
+| Sınırı aşan boyutlu bir PNG için stb önce yüzlerce MB ayırıyordu (872 MB) | Boyut, ancak stb'nin çözdüğü görüntüde denetleniyordu | Başlık `stbi_info` ile önceden okunur ve sınırlarla karşılaştırılır | `Decode.OversizedHeaderIsRejectedBeforeDecoding` |
+| 42–766 baytlık JPEG ve BMP'ler 13000×13000'lik görüntülere "çözülüyordu" (1,4 GB'a varan bellek, 10 s); IDAT uzunluğu bozuk 180 baytlık bir PNG 931 MB ayırtıyordu | Boyut sınırlara sığıyordu; stb belleği veriye bakmadan ayırır, eksik veriyi doldurur | Çözmeden önce veri boyuta yetiyor mu diye bakılır (§4) | `Decode.TinyFileCannotClaimHugeImage`, `Decode.HighlyCompressedFilesStillOpen` |
 
 Dersler:
 
@@ -653,6 +700,9 @@ Dersler:
   doğru araç güçlü aşındırma olmalıydı. Örnek görüntü artık bu farkı bilerek gösteriyor (§6.7).
 - **Küçültmeden önce süzgeç.** Bilineer küçültme ince desende sahte halkalar üretir; önce Gauss uygulanmalı (§6.2).
 - **Önce test.** Uygula → Kaydet hatası önce başarısız bir arayüz testiyle gösterildi; düzeltme o test geçince bitti sayıldı.
+- **Simülasyon, birim testinin görmediğini bulur.** Birim testleri, yazanın aklına gelen durumları sınar. Binlerce bozuk dosya
+  ve bir kullanıcı gibi yapılan tıklamalar, birim testlerinin kaçırdığı altı hatayı buldu. Her hata önce bir teste dönüştürüldü,
+  sonra düzeltildi. Düzeltme geçici olarak geri alınınca testin düştüğü de denendi.
 
 ## 13. Bilinen sınırlar
 
@@ -666,7 +716,9 @@ Dersler:
   dönüşümü + havza (watershed) gibi bir yöntem gerekir, o yöntem yok.
 - **Yalnız Windows'ta denendi.** Kod taşınabilir C++20 ve Qt 6 ile yazıldı, ama yalnızca Windows'ta (MSYS2) derlenip denendi.
   Dağıtım scripti de Windows'a özel.
-- **Boyut sınırı.** Kenar başına en çok 32 768 piksel, toplamda yaklaşık 180 MP.
+- **Boyut sınırı.** Kenar başına en çok 32 768 piksel, toplamda yaklaşık 180 MP. Bu boyutta bir görüntü 1–2 GB bellek ister.
+  Veri denetimi (§4) bir alt sınırdır: yaklaşık 165 KB'lık bozuk bir JPEG yine 13000×13000'lik, çoğu gri bir görüntüye
+  açılabilir.
 
 ## 14. Derleme ve dağıtım
 

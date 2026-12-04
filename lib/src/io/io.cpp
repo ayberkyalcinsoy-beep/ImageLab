@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <fstream>
+#include <new>
+#include <stdexcept>
 
 namespace imglib {
 
@@ -19,11 +21,21 @@ fs::path pathFromUtf8(std::string_view utf8) {
     return fs::path(std::u8string(utf8.begin(), utf8.end()));
 }
 
-FileFormat formatFromExtension(const fs::path& file) {
+namespace {
+
+// ".PNG" → ".png" (yalnızca ASCII harfler; uzantılarımız ASCII)
+std::string lowerExtension(const fs::path& file) {
     std::string ext = toUtf8(file.extension());
     std::transform(ext.begin(), ext.end(), ext.begin(), [](char c) {
         return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
     });
+    return ext;
+}
+
+} // namespace
+
+FileFormat formatFromExtension(const fs::path& file) {
+    const std::string ext = lowerExtension(file);
     if (ext == ".ppm" || ext == ".pgm" || ext == ".pnm") return FileFormat::PNM;
     if (ext == ".bmp") return FileFormat::BMP;
     if (ext == ".png") return FileFormat::PNG;
@@ -80,16 +92,28 @@ std::vector<std::uint8_t> readAll(const fs::path& file) {
 
 Image load(const fs::path& file) {
     const std::vector<std::uint8_t> bytes = readAll(file);
+    const std::string name = toUtf8(file.filename());
     try {
         return decode(bytes);
     } catch (const IOError& e) {
-        throw IOError(toUtf8(file.filename()) + ": " + e.what());
+        throw IOError(name + ": " + e.what());
+    } catch (const std::invalid_argument& e) { // Image: boyut sınırı (ör. 8 bit paletli BMP → 3 kanal)
+        throw IOError(name + ": " + e.what());
+    } catch (const std::bad_alloc&) {
+        throw IOError(name + ": bellek yetmedi (görüntü çok büyük)");
     }
 }
 
 void save(const Image& img, const fs::path& file, int jpegQuality) {
     if (img.empty()) throw IOError("Boş görüntü kaydedilemez");
-    const std::vector<std::uint8_t> bytes = encode(img, formatFromExtension(file), jpegQuality);
+    const FileFormat format = formatFromExtension(file);
+    // PNM'de uzantı türü belirler: .pgm her zaman gri (P5), .ppm her zaman renkli (P6), .pnm kanala göre.
+    const std::string ext = lowerExtension(file);
+    const detail::PnmKind kind = ext == ".pgm"   ? detail::PnmKind::Gray
+                                 : ext == ".ppm" ? detail::PnmKind::Color
+                                                 : detail::PnmKind::Auto;
+    const std::vector<std::uint8_t> bytes =
+        format == FileFormat::PNM ? detail::encodePNM(img, kind) : encode(img, format, jpegQuality);
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     if (!out) throw IOError("Dosya yazılamadı: " + toUtf8(file));
     out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));

@@ -1103,11 +1103,14 @@ bool MainWindow::applyStep(std::string_view stepText, QString* error) {
 void MainWindow::flushPreview() {
     previewTimer_->stop();
     const imglib::Filter* filter = selectedFilter();
+    // Sürmekte olan hesap ancak bu girdi ve bu filtre içinse beklenir. Başka bir hâlin hesabı (ör. Geri al ile
+    // başlayıp İleri al ya da Uygula ile sahipsiz kalan) bekletilen önizlemeyi başlatmamalı: yoksa Kaydet
+    // filtrenin ikinci kez uygulanmışını yazardı.
+    const bool inFlight = previewer_->isBusy() && requestedFilter_ == filter && requestedInput_ == current_;
     // Canlı önizlemede paneldeki ayarlar; elle önizlemede yalnızca F5 ile istenmiş (sürmekte olan) hesap.
-    const bool wanted = (live_->isChecked() && !previewHeld_) || previewer_->isBusy();
+    const bool wanted = (live_->isChecked() && !previewHeld_) || inFlight;
     if (filter != nullptr && current_ && wanted && isPreviewStale()) {
-        const bool manualRequest =
-            !live_->isChecked() && requestedFilter_ == filter && requestedInput_ == current_;
+        const bool manualRequest = !live_->isChecked() && inFlight;
         imglib::Params params = manualRequest ? requestedParams_ : params_->params();
         const WaitCursor wait;
         acceptPreview(previewer_->computeNow(filter, std::move(params), current_));
@@ -1156,8 +1159,19 @@ bool MainWindow::goToStep(std::size_t position, QString* error) {
         return false;
     }
     historyChanged();
-    setCurrent(history_.current(), true);
+    // Varılan hâlin son adımı paneldeki filtre ve ayarların ta kendisiyse (ör. Uygula → Geri al → İleri al)
+    // önizleme Uygula'dan hemen sonraki gibi bekletilir: o filtre ikinci kez uygulanmış görünmesin, öyle
+    // kaydedilmesin. Ayar değişince, F5'le ya da başka bir adıma gidince yine hesaplanır.
+    setCurrent(history_.current(), !lastStepMatchesPanel());
     return true;
+}
+
+bool MainWindow::lastStepMatchesPanel() const {
+    if (history_.position() == 0) return false;
+    const imglib::PipelineStep& step = history_.record(history_.position() - 1).step;
+    const imglib::Filter* filter = selectedFilter();
+    // Adımın filtresi ayrı bir nesnedir (Pipeline her adım için yenisini kurar): kimliğe bakılır.
+    return filter != nullptr && step.filter->id() == filter->id() && step.params == params_->params();
 }
 
 bool MainWindow::isPreviewBusy() const {
@@ -1448,7 +1462,7 @@ bool MainWindow::applyRecipe(const QString& path, QString* error) {
         for (auto& [record, image] : results) history_.push(std::move(record), std::move(image));
         lastDir_ = QFileInfo(path).absolutePath();
         historyChanged();
-        setCurrent(history_.current(), true);
+        setCurrent(history_.current(), !lastStepMatchesPanel()); // son adım paneldekiyse bekletilir (bkz. goToStep)
         statusBar()->showMessage(
             tr("Tarif uygulandı: %n adım, %1", nullptr, static_cast<int>(pipeline.size())).arg(formatMs(total)), 5000);
         return true;

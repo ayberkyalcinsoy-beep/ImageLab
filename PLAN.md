@@ -504,6 +504,8 @@ Filtre adları `Filter::id()`'den gelir: CLI ve GUI aynı registry'yi kullanır,
 - Histogram toplamı == `w × h`
 - Elle hesaplanmış küçük örnek: 3×3 resim + bilinen çekirdek → beklenen değer
 - Hatalı girdi → exception: `sigma ≤ 0`, olmayan dosya, bozuk başlık
+- Simülasyon taramaları (`tests/sim/`, final kontrolü): gerçek programlar arka planda binlerce kez çalışır. Kapsam: uç
+  parametreler, bozuk dosyalar, ekransız arayüz = komut satırı
 
 ## 10. Yol haritası
 
@@ -556,7 +558,10 @@ Tahminler kabaca, günde 2–3 saat çalışmaya göre.
 | Yavaşlık | **Release** derle; sıcak döngüde `at()` yerine `row()`; ayrılabilir Gauss (O(k²) → O(2k)); nokta işlemlerinde LUT |
 | Büyük resimde pencere donar | `QtConcurrent::run` ile arka planda işle |
 | Çok çekirdekte hafif filtreler hızlanmıyor (1,0–1,5×) | Her çağrıda iş parçacığı açmak ~0,6 ms: kalıcı havuz. Yeni büyük bellek ilk yazışta yavaş (sayfa hatası): blok önbelleği. Kalan seri döngüler (gri, float dönüşümü, histogram) satır satır paralel |
-| Uygula'dan sonra Kaydet, filtreyi bir kez daha uygulayıp kaydediyordu (canlı önizleme yeni girdide yeniden hesaplanıyordu) | Uygula'dan sonra önizleme bekletilir; ayar, filtre seçimi, F5 ya da geçmişte gezinme bitirir. Arayüz testi: `applyThenSaveDoesNotApplyTwice` |
+| Uygula'dan sonra Kaydet, filtreyi bir kez daha uygulayıp kaydediyordu (canlı önizleme yeni girdide yeniden hesaplanıyordu) | Uygula'dan sonra önizleme bekletilir; ayar, filtre seçimi, F5 ya da başka bir adıma gitmek bitirir. Arayüz testi: `applyThenSaveDoesNotApplyTwice` |
+| Geri al → İleri al ya da tarif sonrası Kaydet yine iki kez uyguluyordu; sahipsiz kalan arka plan hesabı bekletilen önizlemeyi başlatıyordu | ✅ Son adım paneldeki filtre ve ayarlarsa önizleme bekletilir; yalnızca bu girdi ve bu filtre için süren hesap beklenir. Testler: `redoAndRecipeDoNotApplyTwice`, `orphanedBackgroundPreviewIsNotSaved` |
+| Renkli sonuç `.pgm` adıyla kaydedilince renkli PPM (P6) yazılıyordu | ✅ PNM türünü uzantı belirler; renkli → gri BT.601 ile. Test: `PNM.ExtensionDecidesGrayOrColor` |
+| Küçük bozuk dosyalar dev görüntülere "çözülüyor" ya da dev bellek ayırtıyordu (TGA sanılan 49 baytlık PPM → 13621×12320; 766 baytlık JPEG → 13000×13000; 19 baytlık PNM başlığı → 486 MB) | ✅ stb'de yalnızca PNG, JPEG ve BMP açık. Çözmeden önce boyut sınırlara sığmalı, veri de boyuta yetmeli: PNM ve BMP'de bayt sayısı, PNG'de deflate en çok 1032 kat açar, JPEG'de blok başına en az 1 bit. Bozuk dosya taraması: `tests/sim/corrupt_files.py` |
 | Geri al geçmişi bellek yer (12 MP RGB ≈ 36 MB / adım) | Geçmişi ~10–20 adımla sınırla |
 | Hocanın PC'sinde exe açılmıyor | ✅ `scripts/deploy.ps1`: `windeployqt` (Qt DLL'leri + eklentiler) + MSYS2'den gelen bağımlı DLL'ler (`libstdc++`, `libgcc`, ICU…, `objdump` ile özyinelemeli taranır) exe yanına kopyalanır; duman testi paketi PATH'te MSYS2 yokken dener |
 | Yan yana kipte uzun sonuç başlığı sağdan kesiliyordu ("… Otsu eşiği 117 ·") | ✅ `CaptionLabel`: sığmayan kısım "…" ile kısalır, tamamı ipucunda. Arayüz testi: `longCanvasTitleIsElided` |

@@ -149,6 +149,7 @@ private:
     void acceptPreview(const PreviewResult& result);
     void clearPreview();
     bool applySelected(QString* error);
+    [[nodiscard]] bool lastStepMatchesPanel() const; // geçmişin son etkin adımı = paneldeki filtre + ayarlar
     [[nodiscard]] bool isPreviewStale() const;
     [[nodiscard]] bool resultMatchesInputSize() const;
     [[nodiscard]] const imglib::Image& resultImage() const; // görünen sonuç (current_ boş olmamalı)

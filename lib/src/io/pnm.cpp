@@ -86,13 +86,17 @@ Image decodePNM(std::span<const std::uint8_t> b) {
         return static_cast<std::uint8_t>((v * 255 + maxval / 2) / maxval);
     };
 
+    // Veri yetmiyorsa bellek ayırmadan reddet: 19 baytlık "P6 13000 13000 255" başlığı yarım GB istemesin.
+    // İkili: değer başına bir bayt. Metin: değer başına en az bir rakam ve araya birer ayırıcı.
+    const std::size_t count =
+        static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * static_cast<std::size_t>(channels);
+    if (binary) p.skipSingleWhitespace();
+    if (p.remaining() < (binary ? count : 2 * count - 1)) throw IOError("PNM: dosya kesik (piksel verisi eksik)");
+
     Image img(w, h, channels);
-    const std::size_t count = img.size();
     std::uint8_t* dst = img.data();
 
     if (binary) {
-        p.skipSingleWhitespace();
-        if (p.remaining() < count) throw IOError("PNM: dosya kesik (piksel verisi eksik)");
         const std::size_t start = p.position();
         for (std::size_t i = 0; i < count; ++i) dst[i] = scale(p.byteAt(start + i));
     } else {
@@ -101,22 +105,28 @@ Image decodePNM(std::span<const std::uint8_t> b) {
     return img;
 }
 
-std::vector<std::uint8_t> encodePNM(const Image& img) {
+std::vector<std::uint8_t> encodePNM(const Image& img, PnmKind kind) {
     requireNonEmpty(img, "encodePNM");
-    // 1-2 kanal → P5 (gri), 3-4 kanal → P6 (RGB; alfa yazılmaz)
-    const bool color = img.channels() >= 3;
+    // P5 (gri) ya da P6 (RGB); alfa yazılmaz. Auto'da tür kanal sayısından gelir.
+    const int ch = img.channels();
+    const bool color = kind == PnmKind::Color || (kind == PnmKind::Auto && ch >= 3);
     const int outChannels = color ? 3 : 1;
     const std::string header = std::string(color ? "P6" : "P5") + "\n# imglib\n" + std::to_string(img.width()) +
                                " " + std::to_string(img.height()) + "\n255\n";
 
     std::vector<std::uint8_t> out(header.begin(), header.end());
     out.reserve(out.size() + img.pixelCount() * static_cast<std::size_t>(outChannels));
-    const int ch = img.channels();
     for (int y = 0; y < img.height(); ++y) {
         const std::uint8_t* row = img.row(y);
         for (int x = 0; x < img.width(); ++x) {
             const std::uint8_t* px = row + static_cast<std::size_t>(x) * static_cast<std::size_t>(ch);
-            for (int c = 0; c < outChannels; ++c) out.push_back(px[c]);
+            if (color) {
+                for (int c = 0; c < 3; ++c) out.push_back(ch >= 3 ? px[c] : px[0]);
+            } else {
+                // BT.601, tam sayıyla yuvarlanmış: round(0.299 R + 0.587 G + 0.114 B) — ops::grayscale ile aynı
+                out.push_back(ch >= 3 ? static_cast<std::uint8_t>((299 * px[0] + 587 * px[1] + 114 * px[2] + 500) / 1000)
+                                      : px[0]);
+            }
         }
     }
     return out;
