@@ -10,6 +10,7 @@ Kullanım (proje kökünden): python tests/sim/cli_params.py [--bin KLASÖR] [--
 """
 import argparse
 import concurrent.futures as cf
+import ctypes
 import hashlib
 import os
 import re
@@ -28,8 +29,13 @@ opt = ap.parse_args()
 cli = os.path.join(opt.bin, 'imglib-cli.exe') if opt.bin else str(ROOT / 'build/release/apps/cli/imglib-cli.exe')
 work = opt.work or str(ROOT / 'build/sim/cli_params')
 samples_dir = str(ROOT / 'samples')
+for stream in (sys.stdout, sys.stderr):  # rapor da hata mesajı da yönlendirilen çıktıda UTF-8
+    stream.reconfigure(encoding='utf-8')
+if not os.path.isfile(cli):
+    sys.exit(f'{cli} bulunamadı: önce derleyin (cmake --build --preset release) ya da --bin verin.')
+# Çöken ya da DLL'i eksik bir süreç ekrana Windows hata penceresi açmasın; alt süreçler bu kipi devralır.
+ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002)  # SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX
 os.makedirs(work, exist_ok=True)
-sys.stdout.reconfigure(encoding='utf-8')
 env = dict(os.environ)
 if os.path.isdir('C:/msys64/ucrt64/bin'):  # derleme klasöründeki exe'ler MSYS2'nin DLL'lerini ister
     env['PATH'] = 'C:/msys64/ucrt64/bin;' + env.get('PATH', '')

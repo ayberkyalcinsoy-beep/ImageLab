@@ -84,7 +84,8 @@ VS Code: *CMake Tools* eklentisi presetleri kendisi bulur (`release` / `debug`).
 
 ## Kurulumsuz paket (başka bilgisayar için)
 
-`build\` altındaki exe'ler Qt ve MSYS2 DLL'lerini PATH'ten bulur: yalnızca derlemenin yapıldığı bilgisayarda çalışır.
+`build\` altındaki exe'ler Qt ve MSYS2 DLL'lerini PATH'ten bulur: yalnızca `C:\msys64\ucrt64\bin` PATH'teyken
+(derlemenin yapıldığı bilgisayarda) çalışır.
 Başka bir Windows bilgisayarda çalışacak paket için:
 
 ```powershell
@@ -92,10 +93,20 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1
 ```
 
 Script derler, testleri çalıştırır ve `dist\ImageLab\` klasörüne iki programı, Qt DLL'lerini ve eklentilerini, MSYS2'den
-gelen bağımlılıkları (`objdump` ile taranır), örnek görüntüleri, bu dosyayı ve raporu koyar. Sonra PATH'te MSYS2 yokken paketi dener
-(komut satırı paraları sayar, arayüz açılıp ekran görüntüsü alır) ve `dist\ImageLab-0.1.0-win64.zip` dosyasını oluşturur.
+gelen bağımlılıkları (`objdump` ile taranır), örnek görüntüleri, bu dosyayı ve raporu koyar. Her DLL'in pakette ya da
+Windows'ta bulunduğuna bakar; eksik varsa paketi hiç çalıştırmadan durur. Sonra PATH'te MSYS2 yokken paketi dener (komut
+satırı paraları sayar, arayüz ekranda görünmeden açılıp ekran görüntüsü alır) ve `dist\ImageLab-0.1.0-win64.zip` dosyasını
+oluşturur.
 
-Kullanım: zip'i açın, `ImageLab\ImageLab.exe`'yi çalıştırın. Kurulum ya da yönetici izni gerekmez.
+Kullanım: zip'i bir klasöre çıkarın (sağ tık → **Tümünü ayıkla**), `ImageLab\ImageLab.exe`'yi çalıştırın. Kurulum ya da
+yönetici izni gerekmez. 64 bit Windows 10 ya da 11 gerekir.
+
+- Exe'yi zip'in içinden çalıştırmayın, klasörünün dışına da taşımayın. Yanındaki DLL'ler ve `platforms\` klasörü olmadan
+  Windows "DLL bulunamadı", Qt "no Qt platform plugin could be initialized" hatası verir.
+- Masaüstünden açmak için kısayol oluşturun: exe'ye sağ tık → **Gönder → Masaüstü (kısayol oluştur)**.
+- Zip internetten indirildiyse Windows SmartScreen "Windows bilgisayarınızı korudu" diyebilir, çünkü exe imzasız.
+  **Ek bilgi → Yine de çalıştır** ile açılır. Uyarı çıkmasın diye zip'i çıkarmadan önce: zip'e sağ tık → Özellikler →
+  **Engellemeyi kaldır**.
 `-SkipBuild` hazır derlemeyi, `-SkipTests` testleri, `-SkipSmokeTest` denemeyi atlar.
 
 ## Masaüstü uygulaması

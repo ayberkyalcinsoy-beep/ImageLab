@@ -11,6 +11,7 @@ Kullanım (proje kökünden): python tests/sim/gui_sweep.py [--bin KLASÖR] [--w
 """
 import argparse
 import concurrent.futures as cf
+import ctypes
 import os
 import subprocess
 import sys
@@ -28,8 +29,21 @@ gui = os.path.join(opt.bin, 'ImageLab.exe') if opt.bin else str(ROOT / 'build/re
 cli = os.path.join(opt.bin, 'imglib-cli.exe') if opt.bin else str(ROOT / 'build/release/apps/cli/imglib-cli.exe')
 samples_dir = str(ROOT / 'samples')
 work = opt.work or str(ROOT / 'build/sim/gui_sweep')
+for stream in (sys.stdout, sys.stderr):  # rapor da hata mesajı da yönlendirilen çıktıda UTF-8
+    stream.reconfigure(encoding='utf-8')
+for exe in (gui, cli):
+    if not os.path.isfile(exe):
+        sys.exit(f'{exe} bulunamadı: önce derleyin (cmake --build --preset release) ya da --bin verin.')
+# Ekransız kip Qt'nin offscreen eklentisini ister. Kurulumsuz pakette (dist\ImageLab) yalnızca pencere eklentisi
+# (qwindows.dll) var: Qt her açılışta "no Qt platform plugin" hata penceresi gösterir, tarama ekranı uyarılarla
+# doldururdu. Eklenti yoksa hiçbir şey çalıştırılmadan durulur.
+platforms = os.path.join(os.path.dirname(gui), 'platforms')
+if os.path.isdir(platforms) and not os.path.isfile(os.path.join(platforms, 'qoffscreen.dll')):
+    sys.exit(f'{platforms} içinde qoffscreen.dll yok: bu ImageLab ekransız çalıştırılamaz. '
+             'Arayüz taramasını --bin vermeden (build\\release ile) çalıştırın.')
+# Çöken ya da DLL'i eksik bir süreç ekrana Windows hata penceresi açmasın; alt süreçler bu kipi devralır.
+ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002)  # SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX
 os.makedirs(work, exist_ok=True)
-sys.stdout.reconfigure(encoding='utf-8')
 env = dict(os.environ)
 if os.path.isdir('C:/msys64/ucrt64/bin'):  # derleme klasöründeki exe'ler MSYS2'nin DLL'lerini ister
     env['PATH'] = 'C:/msys64/ucrt64/bin;' + env.get('PATH', '')

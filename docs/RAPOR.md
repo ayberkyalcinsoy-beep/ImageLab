@@ -684,6 +684,8 @@ Geliştirme sırasında bulunup düzeltilen gerçek hatalar. Çoğu önce başar
 | Proje klasörünün adında Türkçe ı vardı (`ımage_lab`) | ASCII dışı yollar bazı derleme ve dağıtım araçlarında sorun çıkarabilir | Klasörün adı `ImageLab` oldu | — |
 | `windeployqt` "Process failed to start" hatası veriyordu | `--translations` seçeneği qt6-tools paketindeki `lconvert`'i istiyor | `--no-translations`; Qt'nin Türkçe çevirisi doğrudan kopyalanır | Duman testi |
 | Dağıtım scriptinde Türkçe metinler bozuluyordu | Windows PowerShell 5.1, BOM'suz dosyayı sistem kod sayfasıyla okur | Script UTF-8 BOM ile kaydedildi | — |
+| Arayüz taraması kurulumsuz pakette çalıştırılınca ekrana art arda Qt hata pencereleri açılıyordu ("no Qt platform plugin could be initialized") | Pakette ekransız kip eklentisi (`platforms\qoffscreen.dll`) yok. Konsolu olmayan bir Qt programı eklentisini bulamayınca hata penceresi açar | Arayüz taramaları önce eklentiye bakar, yoksa hiçbir şey çalıştırmadan durur. Taramalar ve dağıtım scripti Windows'un hata pencerelerini kapatır; dağıtım scripti DLL'leri çalıştırmadan denetler (§14) | Betiklerin ön denetimi |
+| Zip'teki yollar `\` ile yazılıyordu (`ImageLab\platforms\qwindows.dll`) | Windows PowerShell 5.1'in .NET Framework'ünde `ZipFile.CreateFromDirectory` ayırıcı olarak `\` yazar; ZIP standardı `/` ister. Bazı açıcılar böyle bir zip'i klasörsüz açar, Qt pencere eklentisini bulamaz | Girdi adları elle, `/` ile yazılır; script zip'i yeniden açıp düzenini denetler | `deploy.ps1` zip denetimi |
 | Uygula → Geri al → İleri al'dan (ya da tarif uygulamaktan) sonra Kaydet, filtreyi yine iki kez uyguluyordu | Bekletme yalnızca Uygula'da kuruluyordu; varılan hâlin son adımı paneldeki filtre olsa da önizleme yeniden hesaplanıyordu | Son adım paneldeki filtre ve ayarların aynısıysa önizleme Uygula'daki gibi bekletilir | `redoAndRecipeDoNotApplyTwice` |
 | Arka planda sahipsiz kalan bir önizleme hesabı, bekletilen önizlemeyi başlatabiliyordu | Geri al ile başlayan hesap, İleri al'dan sonra da "sürüyor" sayılıyordu | Yalnızca bu girdi ve bu filtre için süren hesap beklenir | `orphanedBackgroundPreviewIsNotSaved` |
 | Renkli sonuç `.pgm` adıyla kaydedilince renkli PPM (P6), gri sonuç `.ppm` adıyla gri PGM (P5) yazılıyordu | PNM türü uzantıya değil kanal sayısına göre seçiliyordu | Türü uzantı belirler; renkli → gri dönüşümü BT.601 ile (§4) | `PNM.ExtensionDecidesGrayOrColor` |
@@ -716,6 +718,8 @@ Dersler:
   dönüşümü + havza (watershed) gibi bir yöntem gerekir, o yöntem yok.
 - **Yalnız Windows'ta denendi.** Kod taşınabilir C++20 ve Qt 6 ile yazıldı, ama yalnızca Windows'ta (MSYS2) derlenip denendi.
   Dağıtım scripti de Windows'a özel.
+- **İmzasız exe.** İnternetten indirilen pakette Windows SmartScreen uyarı verebilir; **Ek bilgi → Yine de çalıştır** ile
+  açılır (README).
 - **Boyut sınırı.** Kenar başına en çok 32 768 piksel, toplamda yaklaşık 180 MP. Bu boyutta bir görüntü 1–2 GB bellek ister.
   Veri denetimi (§4) bir alt sınırdır: yaklaşık 165 KB'lık bozuk bir JPEG yine 13000×13000'lik, çoğu gri bir görüntüye
   açılabilir.
@@ -742,18 +746,25 @@ Script şu adımları izler:
 2. `ImageLab.exe` ile `imglib-cli.exe`'yi `dist\ImageLab\` klasörüne kopyalar.
 3. `windeployqt6` ile Qt DLL'lerini ve eklentilerini (platforms, styles, imageformats) ekler; Qt'nin Türkçe çevirisini
    (`qtbase_tr.qm`) ayrıca kopyalar.
-4. Her exe ve DLL'in içe aktardığı DLL'leri `objdump` ile özyinelemeli tarar; MSYS2'den gelenleri kopyalar (libstdc++, libgcc,
-   winpthread, ICU, HarfBuzz, FreeType, libpng, zlib …). Windows'un kendi DLL'leri (KERNEL32, USER32, `api-ms-win-crt-*`)
-   her bilgisayarda bulunduğu için kopyalanmaz.
-5. `samples\` klasörünü ve `README.md`'yi ekler.
+4. Her exe ve DLL'in içe aktardığı DLL'leri `objdump` ile özyinelemeli tarar, eksik kalan MSYS2 DLL'lerini kopyalar. Qt'nin
+   bağımlılıklarını (ICU, HarfBuzz, FreeType, libpng, zlib …) windeployqt zaten getirir; bu adımda eklenenler derleyicinin
+   çalışma kitaplıklarıdır (libstdc++, libgcc, winpthread). Windows'un kendi DLL'leri (KERNEL32, USER32, `api-ms-win-crt-*`)
+   her bilgisayarda bulunduğu için kopyalanmaz. Sonra paketi çalıştırmadan denetler: içe aktarılan her DLL pakette ya da
+   Windows'ta, pencere eklentisi (`platforms\qwindows.dll`) pakette olmalı. Biri eksikse script durur. Eksik DLL'de Windows,
+   eksik eklentide Qt ekrana bir hata penceresi açardı.
+5. `samples\` klasörünü, `README.md` ile `PLAN.md`'yi ve raporu (`docs\`) ekler.
 6. **Duman testi** yapar: PATH'te yalnızca Windows klasörleri varken komut satırı aracı paraları sayar ("11 nesne bulundu"),
-   arayüz açılıp bir ekran görüntüsü alır. Eksik bir DLL varsa script burada durur.
-7. `dist\ImageLab-0.1.0-win64.zip` dosyasını oluşturur.
+   arayüz ekranda görünmeden açılıp bir ekran görüntüsü alır. Windows'un hata pencereleri kapalıdır: eksik DLL ya da çökme
+   çıkış kodunda görünür. 60 saniyede bitmeyen program kapatılır, script durur.
+7. `dist\ImageLab-0.1.0-win64.zip` dosyasını oluşturur. Girdi adlarında klasör ayırıcısı ZIP standardındaki gibi `/`'dir;
+   script zip'i yeniden açıp düzenini denetler.
 
-Paket 58 dosya ve yaklaşık 83 MB tutuyor; en büyük parçası ICU verisi (31,6 MB). Zip yaklaşık 36 MB. Başka bir bilgisayarda
-zip açılır ve `ImageLab\ImageLab.exe` çalıştırılır, kurulum gerekmez. Exe'nin simgesi ve sürüm bilgisi (Özellikler →
-Ayrıntılar) `apps/gui/ImageLab.rc.in` dosyasından gelir. Simge, uygulamanın logosundan `tools/make_icon.cpp` ile 16–256 px
-arasında 8 boyutta üretilir.
+Paket 78 dosya ve yaklaşık 85 MB tutuyor; en büyük parçası ICU verisi (31,6 MB). Zip yaklaşık 37 MB. Başka bir bilgisayarda
+zip bir klasöre çıkarılır (Tümünü ayıkla) ve `ImageLab\ImageLab.exe` çalıştırılır, kurulum gerekmez. Exe zip'in içinden
+çalıştırılır ya da klasörünün dışına taşınırsa yanındaki DLL'leri ve `platforms\` klasörünü bulamaz, açılmaz.
+
+Exe'nin simgesi ve sürüm bilgisi (Özellikler → Ayrıntılar) `apps/gui/ImageLab.rc.in` dosyasından gelir. Simge, uygulamanın
+logosundan `tools/make_icon.cpp` ile 16–256 px arasında 8 boyutta üretilir.
 
 ## 15. Demo senaryosu (yaklaşık 3 dakika)
 

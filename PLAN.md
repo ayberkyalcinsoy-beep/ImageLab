@@ -563,7 +563,7 @@ Tahminler kabaca, günde 2–3 saat çalışmaya göre.
 | Renkli sonuç `.pgm` adıyla kaydedilince renkli PPM (P6) yazılıyordu | ✅ PNM türünü uzantı belirler; renkli → gri BT.601 ile. Test: `PNM.ExtensionDecidesGrayOrColor` |
 | Küçük bozuk dosyalar dev görüntülere "çözülüyor" ya da dev bellek ayırtıyordu (TGA sanılan 49 baytlık PPM → 13621×12320; 766 baytlık JPEG → 13000×13000; 19 baytlık PNM başlığı → 486 MB) | ✅ stb'de yalnızca PNG, JPEG ve BMP açık. Çözmeden önce boyut sınırlara sığmalı, veri de boyuta yetmeli: PNM ve BMP'de bayt sayısı, PNG'de deflate en çok 1032 kat açar, JPEG'de blok başına en az 1 bit. Bozuk dosya taraması: `tests/sim/corrupt_files.py` |
 | Geri al geçmişi bellek yer (12 MP RGB ≈ 36 MB / adım) | Geçmişi ~10–20 adımla sınırla |
-| Hocanın PC'sinde exe açılmıyor | ✅ `scripts/deploy.ps1`: `windeployqt` (Qt DLL'leri + eklentiler) + MSYS2'den gelen bağımlı DLL'ler (`libstdc++`, `libgcc`, ICU…, `objdump` ile özyinelemeli taranır) exe yanına kopyalanır; duman testi paketi PATH'te MSYS2 yokken dener |
+| Hocanın PC'sinde exe açılmıyor | ✅ `scripts/deploy.ps1`: `windeployqt` (Qt DLL'leri + eklentiler) + MSYS2'den gelen bağımlı DLL'ler (`libstdc++`, `libgcc`, ICU…, `objdump` ile özyinelemeli taranır) exe yanına kopyalanır; eksik DLL ya da pencere eklentisi paket çalıştırılmadan bulunur; duman testi paketi PATH'te MSYS2 yokken dener; README zip'in önce çıkarılmasını söyler |
 | Yan yana kipte uzun sonuç başlığı sağdan kesiliyordu ("… Otsu eşiği 117 ·") | ✅ `CaptionLabel`: sığmayan kısım "…" ile kısalır, tamamı ipucunda. Arayüz testi: `longCanvasTitleIsElided` |
 
 ## 13. Teslim paketi

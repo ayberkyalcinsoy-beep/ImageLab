@@ -28,7 +28,11 @@ python tests\sim\gui_sweep.py
 
 - Geçici dosyalar `build\sim\` altına yazılır.
 - Her betik sonunda bir özet basar; sorun bulursa çıkış kodu 1 olur.
-- `--bin <klasör>` ile başka bir derleme denenebilir. Örneğin `--bin dist\ImageLab`, kurulumsuz paketi dener.
+- `--bin <klasör>` ile başka bir derleme denenebilir. Komut satırı taramaları (`cli_params.py`, `corrupt_files.py`)
+  `--bin dist\ImageLab` ile kurulumsuz paketi de dener.
+- Arayüz taramaları kurulumsuz paketle çalışmaz. Pakette Qt'nin ekransız kip eklentisi (`platforms\qoffscreen.dll`)
+  yoktur; olmadığında Qt her açılışta bir hata penceresi gösterir. Betik bu durumu görür ve hiçbir şey çalıştırmadan durur.
+- Taramalar, çöken ya da DLL'i eksik bir süreç için Windows'un hata penceresini kapatır. Sorun yine raporda görünür.
 - Bilgisayar tarama sırasında uykuya geçerse o sıradaki çalıştırmalar "takıldı" görünür. Tarama yeniden çalıştırılmalıdır.
 
 Sonuçlar ve taramaların bulduğu hatalar için: [docs/RAPOR.md](../../docs/RAPOR.md) §11–12.
