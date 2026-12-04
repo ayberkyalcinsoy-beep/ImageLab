@@ -1,6 +1,7 @@
 // imglib-cli — ImageLab komut satırı aracı.
 //
-//   imglib-cli <girdi> -o <çıktı> [-f "<adım>"]... [--recipe <dosya>]... [-q <1-100>]
+//   imglib-cli <girdi> -o <çıktı> [-f "<adım>"]... [--recipe <dosya>]... [-q <1-100>] [--threads <n>]
+//   imglib-cli [girdi] --bench [-f "<adım>"]... [--repeat <n>]   tek / çok iş parçacığı hız tablosu
 //   imglib-cli --list                filtreler ve parametreleri
 //   imglib-cli --info <girdi>        görüntü bilgisi
 //   imglib-cli --version | --help
@@ -9,9 +10,13 @@
 #include <imglib/FilterRegistry.hpp>
 #include <imglib/Pipeline.hpp>
 #include <imglib/io.hpp>
+#include <imglib/ops/effects.hpp>
+#include <imglib/parallel.hpp>
 #include <imglib/version.hpp>
 
+#include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -19,6 +24,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -75,12 +81,17 @@ void printUsage(std::FILE* out) {
                  "  imglib-cli <girdi> -o <çıktı> [seçenekler]   görüntüyü işle ve / veya dönüştür\n"
                  "  imglib-cli --list                            filtreleri ve parametrelerini listele\n"
                  "  imglib-cli --info <girdi>                    boyut, kanal ve dosya bilgisi\n"
+                 "  imglib-cli [girdi] --bench [-f \"<adım>\"]...  tek / çok iş parçacığı hız tablosu\n"
+                 "                                               (girdi yoksa 1920×1080 yapay görüntü; -f yoksa\n"
+                 "                                               bütün filtreler varsayılan ayarlarıyla)\n"
                  "  imglib-cli --version | --help\n\n"
                  "Seçenekler:\n"
                  "  -f, --filter \"<adım>\"   filtre adımı ekle; birden çok kez verilebilir, sırayla uygulanır\n"
                  "                          örnek: -f \"brightness_contrast brightness=20 contrast=1.2\"\n"
                  "  --recipe <dosya>        tarif dosyasındaki adımları ekle (her satır bir adım, '#' yorum)\n"
-                 "  -q, --quality <1-100>   JPEG kalitesi (varsayılan 92)\n\n"
+                 "  -q, --quality <1-100>   JPEG kalitesi (varsayılan 92)\n"
+                 "  --threads <n>           iş parçacığı sayısı (0 = otomatik, varsayılan: mantıksal çekirdek sayısı)\n"
+                 "  --repeat <n>            --bench: her ölçüm kaç kez tekrarlansın, en iyisi alınır (varsayılan 3)\n\n"
                  "Biçimler: .png .jpg .jpeg .bmp .ppm .pgm .pnm (çıktı biçimi uzantıdan seçilir)\n");
 }
 
@@ -93,7 +104,7 @@ int parseInt(std::string_view text, const std::string& option) {
     return value;
 }
 
-enum class Mode { Help, Version, List, Info, Convert };
+enum class Mode { Help, Version, List, Info, Convert, Bench };
 
 struct StepSource {
     bool fromFile;    // true: --recipe dosyası, false: -f adımı
@@ -105,6 +116,8 @@ struct Options {
     std::string input;
     std::string output;
     int quality = 92;
+    int threads = -1;              // −1: verilmedi (otomatik)
+    int repeat = 3;                // --bench
     std::vector<StepSource> steps; // verildikleri sırayla
 };
 
@@ -133,6 +146,14 @@ Options parseArguments(const std::vector<std::string>& args) {
         } else if (arg == "-q" || arg == "--quality") {
             opt.quality = parseInt(value(), arg);
             if (opt.quality < 1 || opt.quality > 100) throw UsageError("-q 1 ile 100 arasında olmalı");
+        } else if (arg == "--bench") {
+            opt.mode = Mode::Bench;
+        } else if (arg == "--threads") {
+            opt.threads = parseInt(value(), arg);
+            if (opt.threads < 0 || opt.threads > 256) throw UsageError("--threads 0 ile 256 arasında olmalı");
+        } else if (arg == "--repeat") {
+            opt.repeat = parseInt(value(), arg);
+            if (opt.repeat < 1 || opt.repeat > 50) throw UsageError("--repeat 1 ile 50 arasında olmalı");
         } else if (arg.size() > 1 && arg[0] == '-') {
             throw UsageError("bilinmeyen seçenek: " + arg);
         } else if (opt.input.empty()) {
@@ -141,8 +162,9 @@ Options parseArguments(const std::vector<std::string>& args) {
             throw UsageError("fazladan argüman: " + arg);
         }
     }
-    if (opt.input.empty()) throw UsageError("girdi dosyası verilmedi");
+    if (opt.input.empty() && opt.mode != Mode::Bench) throw UsageError("girdi dosyası verilmedi");
     if (opt.mode == Mode::Convert && opt.output.empty()) throw UsageError("çıktı dosyası verilmedi (-o)");
+    if (opt.mode == Mode::Bench && !opt.output.empty()) throw UsageError("--bench çıktı dosyası yazmaz (-o kullanmayın)");
     return opt;
 }
 
@@ -255,8 +277,106 @@ imglib::Pipeline buildPipeline(const std::vector<StepSource>& sources) {
     return pipeline;
 }
 
+// UTF-8 metnin görünen karakter sayısı (printf'in %-Ns'i bayt sayar, Türkçe harf 2 bayttır).
+std::size_t visibleLength(const std::string& s) {
+    std::size_t chars = 0;
+    for (const unsigned char c : s)
+        if ((c & 0xC0) != 0x80) ++chars;
+    return chars;
+}
+
+// Görünen genişliğe göre doldurur.
+std::string pad(const std::string& s, std::size_t width, bool right = false) {
+    const std::size_t chars = visibleLength(s);
+    if (chars >= width) return s;
+    const std::string fill(width - chars, ' ');
+    return right ? fill + s : s + fill;
+}
+
+// width karakterden uzunsa width − 1 karakterde keser ve sonuna … koyar (UTF-8 karakterini bölmez).
+std::string shorten(const std::string& s, std::size_t width) {
+    if (width == 0 || visibleLength(s) <= width) return s;
+    std::size_t chars = 0;
+    std::size_t cut = 0;
+    for (; cut < s.size(); ++cut) {
+        const bool lead = (static_cast<unsigned char>(s[cut]) & 0xC0) != 0x80;
+        if (lead && chars++ == width - 1) break;
+    }
+    return s.substr(0, cut) + "…";
+}
+
+// --bench için girdi verilmezse: 1920 × 1080, dalgalı doku + geçiş + kareler + gürültü (her filtre iş bulsun).
+imglib::Image benchImage() {
+    imglib::Image img(1920, 1080, 3);
+    for (int y = 0; y < img.height(); ++y)
+        for (int x = 0; x < img.width(); ++x) {
+            img.at(x, y, 0) = imglib::saturateByte(128.0 + 90.0 * std::sin(x / 37.0) * std::cos(y / 23.0));
+            img.at(x, y, 1) = imglib::saturateByte(x * 255.0 / (img.width() - 1));
+            img.at(x, y, 2) = ((x / 64 + y / 64) % 2) != 0 ? 200 : 60;
+        }
+    return imglib::ops::addNoise(img, imglib::ops::NoiseType::Gaussian, 10.0, 1);
+}
+
+int runBench(const Options& opt) {
+    imglib::registerBuiltinFilters();
+    imglib::Pipeline steps;
+    if (opt.steps.empty()) {
+        for (const imglib::Filter* f : imglib::FilterRegistry::instance().list()) steps.add(f->id());
+    } else {
+        steps = buildPipeline(opt.steps);
+    }
+    const bool synthetic = opt.input.empty();
+    const imglib::Image img = synthetic ? benchImage() : imglib::load(imglib::pathFromUtf8(opt.input));
+    imglib::setThreadCount(opt.threads > 0 ? opt.threads : 0);
+    const int many = imglib::threadCount();
+
+    // -f verilmediyse bütün filtreler varsayılan ayarlarıyla ölçülür: satırda yalnızca kimlik yazılır.
+    // Verilen adımlar tam yazılır; sütun en uzun ada göre genişler, çok uzunsa kısaltılır.
+    const bool defaults = opt.steps.empty();
+    std::vector<std::string> names;
+    std::size_t nameWidth = visibleLength("toplam");
+    for (const imglib::PipelineStep& step : steps.steps()) {
+        names.push_back(defaults ? step.filter->id() : step.toString());
+        nameWidth = std::max(nameWidth, visibleLength(names.back()));
+    }
+    nameWidth = std::min<std::size_t>(nameWidth, 56);
+
+    std::printf("Hız ölçümü: %s, %d×%d, %d kanal · her ölçüm %d kez%s%s\n\n",
+                synthetic ? "yapay test görüntüsü" : opt.input.c_str(), img.width(), img.height(), img.channels(),
+                opt.repeat, opt.repeat > 1 ? ", en iyisi alınır" : "", defaults ? " · varsayılan ayarlar" : "");
+    const std::string manyLabel = std::to_string(many) + " iş parçacığı";
+    std::printf("%s %s %s %s\n", pad("adım", nameWidth).c_str(), pad("1 iş parçacığı", 16, true).c_str(),
+                pad(manyLabel, 18, true).c_str(), pad("hızlanma", 10, true).c_str());
+    double total1 = 0.0;
+    double totalN = 0.0;
+    std::size_t row = 0;
+    for (const imglib::PipelineStep& step : steps.steps()) {
+        const auto measure = [&](int threads) {
+            imglib::setThreadCount(threads);
+            double best = std::numeric_limits<double>::infinity();
+            for (int r = 0; r < opt.repeat; ++r) {
+                const auto start = Clock::now();
+                const imglib::FilterOutput out = step.filter->run(img, step.params);
+                best = std::min(best, millisecondsSince(start));
+                if (out.image.empty()) throw std::runtime_error(step.toString() + ": boş sonuç");
+            }
+            return best;
+        };
+        const double single = measure(1);
+        const double multi = measure(many);
+        total1 += single;
+        totalN += multi;
+        std::printf("%s %13.1f ms %15.1f ms %9.1f×\n", pad(shorten(names[row++], nameWidth), nameWidth).c_str(),
+                    single, multi, single / multi);
+    }
+    std::printf("%s %13.1f ms %15.1f ms %9.1f×\n", pad("toplam", nameWidth).c_str(), total1, totalN, total1 / totalN);
+    imglib::setThreadCount(opt.threads > 0 ? opt.threads : 0);
+    return 0;
+}
+
 int runConvert(const Options& opt) {
     imglib::registerBuiltinFilters();
+    if (opt.threads >= 0) imglib::setThreadCount(opt.threads);
     const imglib::Pipeline pipeline = buildPipeline(opt.steps);
     const fs::path in = imglib::pathFromUtf8(opt.input);
     const fs::path out = imglib::pathFromUtf8(opt.output);
@@ -303,6 +423,8 @@ int main(int argc, char** argv) {
             return runInfo(opt);
         case Mode::Convert:
             return runConvert(opt);
+        case Mode::Bench:
+            return runBench(opt);
         }
     } catch (const UsageError& e) {
         std::fprintf(stderr, "hata: %s\n\n", e.what());

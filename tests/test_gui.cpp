@@ -24,6 +24,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QDragEnterEvent>
 #include <QDragLeaveEvent>
@@ -32,9 +33,12 @@
 #include <QFileInfo>
 #include <QFrame>
 #include <QGridLayout>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMimeData>
 #include <QPushButton>
 #include <QSettings>
@@ -701,6 +705,52 @@ private slots:
         QVERIFY(QSettings().value(QStringLiteral("recent/size"), 0).toInt() == 0);
     }
 
+    void samplesFolderOpensEverySample() {
+        // Testler derleme klasöründen çalışır: kaynak ağacındaki samples/ birkaç üst klasörde bulunur.
+        const QString folder = MainWindow::samplesFolder();
+        QVERIFY2(!folder.isEmpty(), "samples klasörü bulunamadı");
+        MainWindow w;
+        w.setRecordRecent(false);
+        const Ui ui{w};
+        QVERIFY(ui.action("samplesAction")->isEnabled());
+        const auto* link = ui.emptyState()->findChild<QAbstractButton*>(QStringLiteral("emptySamples"));
+        QVERIFY(link != nullptr && !link->isHidden());
+
+        // Her örnek açılır ve bir filtreden geçer: beş biçim, gri / RGB / saydam, Türkçe ad, 32 px – 4K.
+        const QStringList files =
+            QDir(folder).entryList({QStringLiteral("*.png"), QStringLiteral("*.jpg"), QStringLiteral("*.bmp"),
+                                    QStringLiteral("*.pgm"), QStringLiteral("*.ppm")},
+                                   QDir::Files, QDir::Name);
+        QCOMPARE(files.size(), 20);
+        QVERIFY(files.contains(QStringLiteral("kış_manzarası.jpg")));
+        for (const QString& name : files) {
+            QString error;
+            QVERIFY2(w.openFile(QDir(folder).filePath(name), &error), qPrintable(name + QStringLiteral(": ") + error));
+            QVERIFY2(w.applyStep("invert", &error), qPrintable(name + QStringLiteral(": ") + error));
+            QCOMPARE(w.history().position(), std::size_t{1});
+        }
+    }
+
+    void menuMnemonicsAreUnique() {
+        // Bir menüde iki öğe aynı Alt harfini kullanırsa harf öğeler arasında gezer, hiçbirini çalıştırmaz.
+        MainWindow w;
+        const auto* bar = w.findChild<QMenuBar*>();
+        QVERIFY(bar != nullptr);
+        QList<QPair<QString, QList<QAction*>>> menus{{QStringLiteral("menü çubuğu"), bar->actions()}};
+        for (QAction* top : bar->actions())
+            if (top->menu() != nullptr) menus.append({top->text(), top->menu()->actions()});
+        for (const auto& [where, actions] : menus) {
+            QStringList seen;
+            for (const QAction* act : actions) {
+                if (act->isSeparator()) continue;
+                const QString key = QKeySequence::mnemonic(act->text()).toString();
+                QVERIFY2(!key.isEmpty(), qPrintable(where + QStringLiteral(": kısayol harfi yok: ") + act->text()));
+                QVERIFY2(!seen.contains(key), qPrintable(where + QStringLiteral(": ") + key + QStringLiteral(" iki kez: ") + act->text()));
+                seen << key;
+            }
+        }
+    }
+
     void dragHighlightsDropZone() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -922,6 +972,43 @@ private slots:
         const imglib::Image saved = imglib::load(pathOf(outPath));
         QCOMPARE(saved.width(), 480); // 90° döndürüldü
         QVERIFY(saved == expected);
+    }
+
+    void applyThenSaveDoesNotApplyTwice() {
+        // Uygula'dan sonra seçili filtre kendiliğinden bir kez daha önizlenmez: Kaydet, tarif ve ekran
+        // görüntüsü uygulanmış sonucu almalı, filtrenin ikinci kez uygulanmışını değil.
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        MainWindow w;
+        const Ui ui{w};
+        w.openSample();
+        QString error;
+        QVERIFY2(w.applyStep("brightness_contrast brightness=40", &error), qPrintable(error));
+        const imglib::Image applied = *w.history().current();
+        w.flushPreview();
+        QVERIFY(ui.after()->image().isNull() || ui.afterTitle().contains(QStringLiteral("F5")));
+
+        const QString outPath = dir.filePath(QStringLiteral("sonuç.png"));
+        const QString recipePath = dir.filePath(QStringLiteral("tarif.txt"));
+        QVERIFY2(w.saveResult(outPath, 92, &error), qPrintable(error));
+        QVERIFY2(w.saveRecipe(recipePath, &error), qPrintable(error));
+        QVERIFY(imglib::load(pathOf(outPath)) == applied);
+        QFile file(recipePath);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray text = file.readAll();
+        QCOMPARE(imglib::Pipeline::parse(std::string_view(text.constData(), static_cast<std::size_t>(text.size()))).size(),
+                 std::size_t{1});
+
+        // Ayar değişince ya da F5 ile önizleme yeniden başlar ve kayda girer.
+        QVERIFY2(w.selectFilter("brightness_contrast brightness=10", &error), qPrintable(error));
+        QVERIFY2(w.saveResult(outPath, 92, &error), qPrintable(error));
+        QVERIFY(imglib::load(pathOf(outPath)) != applied);
+        QVERIFY2(w.saveRecipe(recipePath, &error), qPrintable(error));
+        QFile again(recipePath);
+        QVERIFY(again.open(QIODevice::ReadOnly));
+        const QByteArray twice = again.readAll();
+        QCOMPARE(imglib::Pipeline::parse(std::string_view(twice.constData(), static_cast<std::size_t>(twice.size()))).size(),
+                 std::size_t{2});
     }
 };
 

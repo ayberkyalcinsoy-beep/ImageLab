@@ -44,4 +44,19 @@ namespace imglib::ops {
 [[nodiscard]] Image sepia(const Image& src, double amount = 1.0);
 [[nodiscard]] Image posterize(const Image& src, int levels);
 
+// --- HSV renk uzayı: ton h ∈ [0, 360) derece, doygunluk s ve parlaklık v ∈ [0, 1]
+
+struct Hsv {
+    double h = 0.0;
+    double s = 0.0;
+    double v = 0.0;
+};
+[[nodiscard]] Hsv rgbToHsv(std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept; // gri → h = s = 0
+[[nodiscard]] std::array<std::uint8_t, 3> hsvToRgb(const Hsv& hsv) noexcept;        // h her değerde (mod 360)
+
+// Tonu hueShift derece döndürür; doygunluğu ve parlaklığı çarpanla ölçekler (sonuç en çok 1).
+// RGB → HSV → RGB gidiş-dönüşü kayıpsızdır: (0, 1, 1) görüntüyü değiştirmez. Gri görüntüde ton ve
+// doygunluk yoktur, yalnızca parlaklık ölçeklenir.
+[[nodiscard]] Image adjustHsv(const Image& src, double hueShift, double saturation, double value);
+
 } // namespace imglib::ops

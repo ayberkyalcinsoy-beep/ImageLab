@@ -1,11 +1,16 @@
-// BasicImage<T>, kenar modları ve yardımcı dönüşümler.
+// BasicImage<T>, kenar modları, yardımcı dönüşümler ve piksel belleği önbelleği.
 #include <imglib/Image.hpp>
+#include <imglib/memory.hpp>
+#include <imglib/parallel.hpp>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 using imglib::BorderMode;
 using imglib::Image;
@@ -138,4 +143,63 @@ TEST(Convert, FloatRoundTrip) {
 TEST(Luminance, Weights) {
     EXPECT_NEAR(imglib::luminance(255, 255, 255), 255.0, 1e-9);
     EXPECT_NEAR(imglib::luminance(255, 0, 0), 76.245, 1e-9);
+}
+
+TEST(Convert, LargeImageMatchesAcrossThreadCounts) {
+    Image img(613, 457, 3); // satırlar iş parçacıklarına bölünür; sonuç sayıdan bağımsız olmalı
+    for (int y = 0; y < img.height(); ++y)
+        for (int x = 0; x < img.width(); ++x)
+            for (int c = 0; c < 3; ++c) img.at(x, y, c) = static_cast<std::uint8_t>((x * 7 + y * 13 + c * 91) & 255);
+    imglib::setThreadCount(1);
+    const ImageF one = imglib::toFloat(img);
+    imglib::setThreadCount(8);
+    const ImageF many = imglib::toFloat(img);
+    imglib::setThreadCount(0);
+    EXPECT_EQ(one, many);
+    EXPECT_EQ(imglib::toByte(many), img);
+}
+
+// Serbest kalan büyük blok önbellekte bekler ve aynı boyutta yeni görüntüye yeniden verilir;
+// yeni görüntü yine sıfırla (ya da verilen değerle) dolu başlar.
+TEST(PixelMemory, LargeBlocksAreReusedAndStillZeroed) {
+    imglib::releaseCachedPixels();
+    const std::uint8_t* first = nullptr;
+    {
+        Image img(1024, 1024, 1); // 1 MB: önbelleğe girecek kadar büyük
+        first = img.data();
+        img.fill(7);
+    }
+    EXPECT_EQ(imglib::cachedPixelBytes(), 1024u * 1024u);
+    const Image again(1024, 1024, 1);
+    EXPECT_EQ(again.data(), first); // aynı blok
+    EXPECT_TRUE(std::all_of(again.begin(), again.end(), [](std::uint8_t v) { return v == 0; }));
+    EXPECT_EQ(imglib::cachedPixelBytes(), 0u);
+    const Image filled(1024, 1024, 1, 9);
+    EXPECT_EQ(filled.at(1023, 1023), 9);
+    imglib::releaseCachedPixels();
+}
+
+TEST(PixelMemory, SmallBlocksAreNotCachedAndCacheIsBounded) {
+    imglib::releaseCachedPixels();
+    { const Image small(64, 64, 3); }
+    EXPECT_EQ(imglib::cachedPixelBytes(), 0u);
+    {
+        std::vector<Image> many;
+        for (int i = 0; i < 20; ++i) many.emplace_back(1024, 1024, 1); // 20 × 1 MB
+    }
+    EXPECT_EQ(imglib::cachedPixelBytes(), 16u * 1024u * 1024u); // en çok 16 blok bekler, eskiler geri verilir
+    imglib::releaseCachedPixels();
+    EXPECT_EQ(imglib::cachedPixelBytes(), 0u);
+}
+
+TEST(PixelMemory, CopiesAndMovesKeepPixels) {
+    Image a(800, 600, 3, 5); // 1,4 MB
+    a.at(799, 599, 2) = 200;
+    const Image copy = a;
+    EXPECT_EQ(copy, a);
+    Image moved = std::move(a);
+    EXPECT_TRUE(a.empty()); // NOLINT(bugprone-use-after-move): taşıma sonrası durum sözleşmenin parçası
+    EXPECT_EQ(moved, copy);
+    moved = copy;
+    EXPECT_EQ(moved.at(799, 599, 2), 200);
 }

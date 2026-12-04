@@ -1,5 +1,8 @@
 add_library(imglib STATIC
     src/version.cpp
+    src/memory.cpp
+    src/image.cpp
+    src/parallel.cpp
     src/io/io.cpp
     src/io/pnm.cpp
     src/io/bmp.cpp
@@ -8,6 +11,9 @@ add_library(imglib STATIC
     src/ops/geometry.cpp
     src/ops/neighborhood.cpp
     src/ops/histogram.cpp
+    src/ops/segmentation.cpp
+    src/ops/effects.cpp
+    src/ops/hough.cpp
     src/Kernel.cpp
     src/Filter.cpp
     src/FilterRegistry.cpp

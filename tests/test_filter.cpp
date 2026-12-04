@@ -138,15 +138,20 @@ TEST(Registry, BuiltinsAreRegisteredOnce) {
     const std::size_t n = r.size();
     registerBuiltinFilters();
     EXPECT_EQ(r.size(), n);
-    for (const char* id : {"grayscale", "invert", "brightness_contrast", "gamma", "threshold", "sepia", "posterize",
-                           "flip", "rotate", "crop", "scale", "resize", "box_blur", "gaussian", "median", "sharpen",
-                           "unsharp", "sobel", "prewitt", "laplacian", "emboss", "equalize", "auto_contrast",
-                           "kernel3x3"})
+    for (const char* id :
+         {"document_scan", "count_objects", "grayscale", "invert", "brightness_contrast", "gamma", "hsv", "threshold",
+          "sepia", "posterize", "flip", "rotate", "rotate_free", "crop", "scale", "resize", "box_blur", "gaussian",
+          "median", "bilateral", "sharpen", "unsharp", "sobel", "prewitt", "canny", "laplacian", "emboss", "hough",
+          "equalize", "auto_contrast", "otsu", "adaptive_threshold", "morphology", "components", "noise", "dither",
+          "pixelate", "vignette", "kernel3x3"})
         EXPECT_NE(r.find(id), nullptr) << id;
+    EXPECT_EQ(r.size(), 39u);
     const auto categories = r.categories();
-    ASSERT_GE(categories.size(), 2u);
-    EXPECT_EQ(categories[0], "Renk");
-    EXPECT_EQ(categories[1], "Geometri");
+    ASSERT_EQ(categories.size(), 10u);
+    EXPECT_EQ(categories[0], "Hazır zincirler"); // demoda ilk görünen
+    EXPECT_EQ(categories[1], "Renk");
+    EXPECT_EQ(categories[2], "Geometri");
+    EXPECT_EQ(categories.back(), "Konvolüsyon");
 }
 
 TEST(Registry, EveryBuiltinRunsWithDefaults) {
@@ -223,6 +228,10 @@ TEST(Numbers, FormatAndParseAreLocaleIndependent) {
     EXPECT_EQ(formatNumber(0.1), "0.1");
     EXPECT_EQ(formatNumber(-1.25), "-1.25");
     EXPECT_EQ(formatNumber(-0.0), "0");
+    EXPECT_EQ(formatNumber(100000.0), "100000"); // tam sayı bilimsel gösterime kaçmaz
+    EXPECT_EQ(formatNumber(-2000000.0), "-2000000");
+    EXPECT_EQ(formatNumber(0.00001), "1e-05");    // küçük kesir yine en kısa biçimde, geri okunabilir
+    EXPECT_EQ(parseNumber(formatNumber(0.00001)), 0.00001);
     EXPECT_EQ(parseNumber("1.5"), 1.5);
     EXPECT_EQ(parseNumber("+3"), 3.0);
     EXPECT_EQ(parseNumber("-2e2"), -200.0);

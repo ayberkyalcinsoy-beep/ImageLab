@@ -274,6 +274,12 @@ void MainWindow::createActions() {
         if (maybeDiscardChanges()) openSample();
     });
 
+    samplesAct_ = new QAction(tr("Örnek &görüntüler…"), this);
+    samplesAct_->setObjectName(QStringLiteral("samplesAction"));
+    samplesAct_->setStatusTip(tr("samples klasöründeki deneme görüntülerinden birini aç"));
+    samplesAct_->setEnabled(!samplesFolder().isEmpty());
+    connect(samplesAct_, &QAction::triggered, this, &MainWindow::openSamplesDialog);
+
     saveAct_ = new QAction(theme::icon(Icon::Save, theme::kWhite), tr("&Kaydet…"), this);
     saveAct_->setIconText(tr("Kaydet"));
     saveAct_->setShortcut(QKeySequence::Save);
@@ -289,7 +295,7 @@ void MainWindow::createActions() {
     saveRecipeAct_->setToolTip(tr("Tarif olarak kaydet: sonucu üreten adımlar, komut satırı da okur"));
     connect(saveRecipeAct_, &QAction::triggered, this, &MainWindow::saveRecipeDialog);
 
-    quitAct_ = new QAction(tr("Çı&kış"), this);
+    quitAct_ = new QAction(tr("&Çıkış"), this);
     quitAct_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Q));
     connect(quitAct_, &QAction::triggered, this, &QWidget::close);
 
@@ -354,7 +360,7 @@ void MainWindow::createActions() {
     });
 
     // Yakınlaştırma: görünümler birbirine bağlı, biri değişince ötekiler de değişir.
-    zoomInAct_ = new QAction(theme::icon(Icon::ZoomIn), tr("&Yakınlaştır"), this);
+    zoomInAct_ = new QAction(theme::icon(Icon::ZoomIn), tr("Ya&kınlaştır"), this);
     zoomInAct_->setShortcuts(QKeySequence::ZoomIn);
     zoomInAct_->setToolTip(tr("Yakınlaştır (Ctrl +)"));
     connect(zoomInAct_, &QAction::triggered, this, [this] { activeView()->zoomIn(); });
@@ -367,13 +373,13 @@ void MainWindow::createActions() {
     fitAct_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_0));
     fitAct_->setToolTip(tr("Pencereye sığdır (Ctrl+0)"));
     connect(fitAct_, &QAction::triggered, this, [this] { activeView()->fitToWindow(); });
-    actualSizeAct_ = new QAction(tr("Gerçek &boyut (%100)"), this);
+    actualSizeAct_ = new QAction(tr("Gerçek boyut (%&100)"), this);
     actualSizeAct_->setIconText(QStringLiteral("1:1"));
     actualSizeAct_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_1));
     actualSizeAct_->setToolTip(tr("Gerçek boyut (Ctrl+1)"));
     connect(actualSizeAct_, &QAction::triggered, this, [this] { activeView()->actualSize(); });
 
-    fullScreenAct_ = new QAction(tr("&Tam ekran"), this);
+    fullScreenAct_ = new QAction(tr("Tam &ekran"), this);
     fullScreenAct_->setShortcut(QKeySequence::FullScreen);
     fullScreenAct_->setCheckable(true);
     connect(fullScreenAct_, &QAction::toggled, this, [this](bool on) {
@@ -653,6 +659,8 @@ void MainWindow::createCanvas() {
     connect(emptyState_, &EmptyState::sampleRequested, this, [this] {
         if (maybeDiscardChanges()) openSample();
     });
+    connect(emptyState_, &EmptyState::samplesFolderRequested, this, &MainWindow::openSamplesDialog);
+    emptyState_->setSamplesAvailable(samplesAct_->isEnabled());
     // Sıraya alınır: satır, tıklama olayı bitmeden yeniden kurulmasın.
     connect(emptyState_, &EmptyState::recentRequested, this, &MainWindow::openRecent, Qt::QueuedConnection);
     connect(emptyState_, &EmptyState::clearRecentRequested, this, [this] {
@@ -891,6 +899,7 @@ void MainWindow::createMenus() {
     file->addAction(openAct_);
     recentMenu_ = file->addMenu(tr("&Son açılanlar"));
     file->addAction(sampleAct_);
+    file->addAction(samplesAct_);
     file->addSeparator();
     file->addAction(saveAct_);
     file->addSeparator();
@@ -989,6 +998,16 @@ void MainWindow::populateFilterTree() {
         QTreeWidgetItem* group = tree_->topLevelItem(i);
         group->setExpanded(expanded_.contains(group->text(0)));
     }
+    // Kategori hangi yolla açılırsa açılsın hatırlanır: tıklama, ok tuşları ya da seçilen filtrenin
+    // görünmesi için kendiliğinden açılma. Arama sırasında açılıp kapananlar geçicidir, kaydedilmez.
+    const auto remember = [this](QTreeWidgetItem* group) {
+        if (group->parent() != nullptr || !search_->text().trimmed().isEmpty()) return;
+        expanded_.removeAll(group->text(0));
+        if (group->isExpanded()) expanded_ << group->text(0);
+        QSettings().setValue(kExpandedKey, expanded_);
+    };
+    connect(tree_, &QTreeWidget::itemExpanded, this, remember);
+    connect(tree_, &QTreeWidget::itemCollapsed, this, remember);
 }
 
 // ---------------------------------------------------------------- dışarıya açık işlemler
@@ -1067,6 +1086,10 @@ bool MainWindow::selectFilter(std::string_view stepText, QString* error) {
         tree_->setCurrentItem(item);
         tree_->scrollToItem(item);
         params_->setParams(params);
+        if (previewHeld_) { // aynı filtre ve ayarlar yeniden seçildi: açık istek, önizleme başlasın
+            previewHeld_ = false;
+            if (live_->isChecked()) schedulePreview();
+        }
         return true;
     } catch (const std::exception& e) {
         if (error != nullptr) *error = bridge::text(e.what());
@@ -1082,7 +1105,7 @@ void MainWindow::flushPreview() {
     previewTimer_->stop();
     const imglib::Filter* filter = selectedFilter();
     // Canlı önizlemede paneldeki ayarlar; elle önizlemede yalnızca F5 ile istenmiş (sürmekte olan) hesap.
-    const bool wanted = live_->isChecked() || previewer_->isBusy();
+    const bool wanted = (live_->isChecked() && !previewHeld_) || previewer_->isBusy();
     if (filter != nullptr && current_ && wanted && isPreviewStale()) {
         const bool manualRequest =
             !live_->isChecked() && requestedFilter_ == filter && requestedInput_ == current_;
@@ -1244,6 +1267,29 @@ void MainWindow::openDialog() {
     if (path.isEmpty()) return;
     QString error;
     if (!openFile(path, &error)) QMessageBox::critical(this, tr("Açılamadı"), error);
+}
+
+void MainWindow::openSamplesDialog() {
+    const QString folder = samplesFolder();
+    if (folder.isEmpty()) {
+        QMessageBox::information(this, tr("Örnek görüntüler"), tr("Örnek görüntüler klasörü (samples) bulunamadı."));
+        return;
+    }
+    if (!maybeDiscardChanges()) return;
+    const QString path = QFileDialog::getOpenFileName(this, tr("Örnek görüntü aç"), folder, tr(kImageFilter));
+    if (path.isEmpty()) return;
+    QString error;
+    if (!openFile(path, &error)) QMessageBox::critical(this, tr("Açılamadı"), error);
+}
+
+QString MainWindow::samplesFolder() {
+    QDir dir(QCoreApplication::applicationDirPath());
+    for (int up = 0; up <= 4; ++up) {
+        const QFileInfo candidate(dir.filePath(QStringLiteral("samples")));
+        if (candidate.isDir()) return candidate.absoluteFilePath();
+        if (!dir.cdUp()) break;
+    }
+    return {};
 }
 
 void MainWindow::openRecent(const QString& path) {
@@ -1466,17 +1512,14 @@ void MainWindow::filterTree(const QString& text) {
 }
 
 void MainWindow::toggleCategory(QTreeWidgetItem* item) {
-    item->setExpanded(!item->isExpanded());
-    if (!search_->text().trimmed().isEmpty()) return; // aramanın açtıkları kalıcı değil
-    expanded_.removeAll(item->text(0));
-    if (item->isExpanded()) expanded_ << item->text(0);
-    QSettings().setValue(kExpandedKey, expanded_);
+    item->setExpanded(!item->isExpanded()); // kaydı itemExpanded / itemCollapsed bağlantısı yapar
 }
 
 void MainWindow::onFilterChanged() {
     const imglib::Filter* filter = selectedFilter();
     params_->setFilter(filter);
     previewTimer_->stop();
+    previewHeld_ = false;
     if (filter != nullptr && live_->isChecked() && current_) {
         // Önceki sonuç, yenisi gelene kadar ekranda kalır (titreme olmasın); hesap uzarsa revealTimer_ kaldırır.
         requestPreview();
@@ -1489,6 +1532,7 @@ void MainWindow::onFilterChanged() {
 }
 
 void MainWindow::onParamsChanged() {
+    previewHeld_ = false;
     if (live_->isChecked()) schedulePreview();
     updateUi();
 }
@@ -1531,6 +1575,7 @@ void MainWindow::setDocument(imglib::Image image, const QString& name, const QSt
 
 void MainWindow::setCurrent(History::ImagePtr image, bool recomputePreview) {
     current_ = std::move(image);
+    previewHeld_ = !recomputePreview;
     inputImage_ = current_ ? bridge::toQImage(*current_) : QImage();
     inputHistogram_ = current_ ? HistogramData::of(*current_) : HistogramData{};
     clearPreview(); // önceki önizleme başka bir girdiye aitti
@@ -1551,6 +1596,7 @@ void MainWindow::schedulePreview() {
 
 void MainWindow::requestPreview() {
     previewTimer_->stop();
+    previewHeld_ = false; // F5, düğme, canlı önizlemeyi açma ya da zamanlayıcı: hepsi açık istek
     const imglib::Filter* filter = selectedFilter();
     if (filter == nullptr || !current_) return;
     imglib::Params params = params_->params();
@@ -1633,8 +1679,8 @@ bool MainWindow::applySelected(QString* error) {
     record.message = previewMessage_.toStdString();
     history_.push(std::move(record), preview_);
     historyChanged();
-    // Sonuç yeni girdi olur. Önizleme hemen yeniden hesaplanmaz: aynı filtre ikinci kez uygulanmış
-    // gibi görünmesin; ayar değişince ya da F5 ile hesaplanır.
+    // Sonuç yeni girdi olur. Önizleme bekletilir (previewHeld_): aynı filtre ikinci kez uygulanmış gibi
+    // görünmesin ve öyle kaydedilmesin; ayar değişince ya da F5 ile hesaplanır.
     setCurrent(history_.current(), false);
     statusBar()->showMessage(tr("Uygulandı: %1").arg(bridge::text(filter->name())), 4000);
     return true;

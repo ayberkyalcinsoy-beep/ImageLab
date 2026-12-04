@@ -1,6 +1,8 @@
 // Nokta işlemleri. Ağır işin çoğu applyLut'ta: tablo bir kez hesaplanır, pikseller tek geçişte eşlenir.
 #include <imglib/ops/point.hpp>
 
+#include <imglib/parallel.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -8,11 +10,6 @@
 
 namespace imglib::ops {
 namespace {
-
-// 2 ve 4 kanallı görüntülerde son kanal alfadır; renk işlemleri ona dokunmaz.
-constexpr int colorChannels(int channels) noexcept {
-    return (channels == 2 || channels == 4) ? channels - 1 : channels;
-}
 
 // BT.601 parlaklık, tam sayı aritmetiğiyle yuvarlanmış: round(0.299 R + 0.587 G + 0.114 B)
 constexpr std::uint8_t lumaByte(int r, int g, int b) noexcept {
@@ -31,16 +28,28 @@ Lut makeLut(F&& f) {
 Image applyLut(const Image& src, const Lut& lut) {
     requireNonEmpty(src, "applyLut");
     Image dst(src.width(), src.height(), src.channels());
-    const std::uint8_t* s = src.data();
-    std::uint8_t* d = dst.data();
-    const std::size_t n = src.size();
+    const std::size_t len = src.rowSize();
     const auto ch = static_cast<std::size_t>(src.channels());
     const auto color = static_cast<std::size_t>(colorChannels(src.channels()));
-    if (color == ch) {
-        for (std::size_t i = 0; i < n; ++i) d[i] = lut[s[i]];
-    } else {
-        for (std::size_t i = 0; i < n; ++i) d[i] = (i % ch) < color ? lut[s[i]] : s[i];
-    }
+    // Satırlar bağımsız. Tablo bakışı çok ucuz olduğundan parçalar büyük tutulur (~256 bin eleman):
+    // küçük görüntülerde iş parçacığı hiç açılmaz.
+    parallelFor(
+        0, src.height(),
+        [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y) {
+                const std::uint8_t* s = src.row(y);
+                std::uint8_t* d = dst.row(y);
+                if (color == ch) {
+                    for (std::size_t i = 0; i < len; ++i) d[i] = lut[s[i]];
+                } else {
+                    for (std::size_t i = 0; i < len; i += ch) {
+                        for (std::size_t c = 0; c < color; ++c) d[i + c] = lut[s[i + c]];
+                        d[i + color] = s[i + color]; // alfa olduğu gibi kalır
+                    }
+                }
+            }
+        },
+        rowGrain(src.width(), src.channels(), 0.125));
     return dst;
 }
 
@@ -77,10 +86,17 @@ Image grayscale(const Image& src) {
     const int ch = src.channels();
     if (ch == 1) return src;
     Image dst(src.width(), src.height(), 1);
-    const std::uint8_t* s = src.data();
-    std::uint8_t* d = dst.data();
-    const std::size_t n = src.pixelCount();
-    for (std::size_t i = 0; i < n; ++i, s += ch) d[i] = ch >= 3 ? lumaByte(s[0], s[1], s[2]) : s[0];
+    const int w = src.width();
+    parallelFor(
+        0, src.height(),
+        [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y) {
+                const std::uint8_t* s = src.row(y);
+                std::uint8_t* d = dst.row(y);
+                for (int x = 0; x < w; ++x, s += ch) d[x] = ch >= 3 ? lumaByte(s[0], s[1], s[2]) : s[0];
+            }
+        },
+        rowGrain(w, ch, 0.25));
     return dst;
 }
 
@@ -126,26 +142,110 @@ Image sepia(const Image& src, double amount) {
     if (!(amount >= 0.0 && amount <= 1.0)) throw std::invalid_argument("sepia: yoğunluk 0-1 aralığında olmalı");
     Image dst(src.width(), src.height(), 3);
     const int ch = src.channels();
-    const std::uint8_t* s = src.data();
-    std::uint8_t* d = dst.data();
-    const std::size_t n = src.pixelCount();
-    for (std::size_t i = 0; i < n; ++i, s += ch, d += 3) {
-        const double r = s[0];
-        const double g = ch >= 3 ? s[1] : s[0];
-        const double b = ch >= 3 ? s[2] : s[0];
-        // Klasik sepya matrisi; sonuç önce 255'e kırpılır, sonra özgün renkle karıştırılır.
-        const double sr = std::min(255.0, 0.393 * r + 0.769 * g + 0.189 * b);
-        const double sg = std::min(255.0, 0.349 * r + 0.686 * g + 0.168 * b);
-        const double sb = std::min(255.0, 0.272 * r + 0.534 * g + 0.131 * b);
-        d[0] = saturateByte(r + amount * (sr - r));
-        d[1] = saturateByte(g + amount * (sg - g));
-        d[2] = saturateByte(b + amount * (sb - b));
-    }
+    const int w = src.width();
+    parallelFor(
+        0, src.height(),
+        [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y) {
+                const std::uint8_t* s = src.row(y);
+                std::uint8_t* d = dst.row(y);
+                for (int x = 0; x < w; ++x, s += ch, d += 3) {
+                    const double r = s[0];
+                    const double g = ch >= 3 ? s[1] : s[0];
+                    const double b = ch >= 3 ? s[2] : s[0];
+                    // Klasik sepya matrisi; sonuç önce 255'e kırpılır, sonra özgün renkle karıştırılır.
+                    const double sr = std::min(255.0, 0.393 * r + 0.769 * g + 0.189 * b);
+                    const double sg = std::min(255.0, 0.349 * r + 0.686 * g + 0.168 * b);
+                    const double sb = std::min(255.0, 0.272 * r + 0.534 * g + 0.131 * b);
+                    d[0] = saturateByte(r + amount * (sr - r));
+                    d[1] = saturateByte(g + amount * (sg - g));
+                    d[2] = saturateByte(b + amount * (sb - b));
+                }
+            }
+        },
+        rowGrain(w, 3, 2.0));
     return dst;
 }
 
 Image posterize(const Image& src, int levels) {
     return applyLut(src, posterizeLut(levels));
+}
+
+// ---------------------------------------------------------------- HSV
+
+Hsv rgbToHsv(std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept {
+    const int hi = std::max({r, g, b});
+    const int lo = std::min({r, g, b});
+    const int delta = hi - lo;
+    Hsv out;
+    out.v = hi / 255.0;
+    if (delta == 0) return out; // gri: ton ve doygunluk tanımsız, 0 alınır
+    out.s = static_cast<double>(delta) / hi;
+    const double d = delta;
+    double h = 0.0; // altıgen üzerindeki konum, 60° birim
+    if (hi == r)
+        h = (g - b) / d; // kırmızı ile sarı / eflatun arası: −1 … 1
+    else if (hi == g)
+        h = 2.0 + (b - r) / d;
+    else
+        h = 4.0 + (r - g) / d;
+    h *= 60.0;
+    out.h = h < 0.0 ? h + 360.0 : h;
+    return out;
+}
+
+std::array<std::uint8_t, 3> hsvToRgb(const Hsv& hsv) noexcept {
+    double h = std::fmod(hsv.h, 360.0);
+    if (h < 0.0) h += 360.0;
+    if (!(h < 360.0)) h = 0.0; // NaN ya da yuvarlama ile tam 360
+    const double v = std::clamp(hsv.v, 0.0, 1.0) * 255.0;
+    const double c = v * std::clamp(hsv.s, 0.0, 1.0); // renk genişliği (chroma)
+    const double sector = h / 60.0;                    // 0 … 6
+    const double x = c * (1.0 - std::abs(std::fmod(sector, 2.0) - 1.0));
+    const double m = v - c;
+    double r = 0.0;
+    double g = 0.0;
+    double b = 0.0;
+    switch (static_cast<int>(sector)) {
+    case 0: r = c; g = x; break;
+    case 1: r = x; g = c; break;
+    case 2: g = c; b = x; break;
+    case 3: g = x; b = c; break;
+    case 4: r = x; b = c; break;
+    default: r = c; b = x; break;
+    }
+    return {saturateByte(r + m), saturateByte(g + m), saturateByte(b + m)};
+}
+
+Image adjustHsv(const Image& src, double hueShift, double saturation, double value) {
+    requireNonEmpty(src, "adjustHsv");
+    if (!std::isfinite(hueShift) || !std::isfinite(saturation) || !std::isfinite(value) || saturation < 0.0 ||
+        value < 0.0)
+        throw std::invalid_argument("adjustHsv: ton sonlu, doygunluk ve parlaklık çarpanı ≥ 0 olmalı");
+    const int ch = src.channels();
+    if (ch < 3) // gri görüntüde ton yok, doygunluk 0: yalnızca parlaklık ölçeklenir
+        return applyLut(src, makeLut([=](int v) { return saturateByte(v * value); }));
+    const int w = src.width();
+    Image dst(w, src.height(), ch);
+    parallelFor(
+        0, src.height(),
+        [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y) {
+                const std::uint8_t* s = src.row(y);
+                std::uint8_t* d = dst.row(y);
+                for (int x = 0; x < w; ++x, s += ch, d += ch) {
+                    Hsv hsv = rgbToHsv(s[0], s[1], s[2]);
+                    hsv.h += hueShift;
+                    hsv.s = std::min(1.0, hsv.s * saturation);
+                    hsv.v = std::min(1.0, hsv.v * value);
+                    const std::array<std::uint8_t, 3> rgb = hsvToRgb(hsv);
+                    std::copy(rgb.begin(), rgb.end(), d);
+                    if (ch == 4) d[3] = s[3]; // alfa
+                }
+            }
+        },
+        rowGrain(w, ch, 8.0));
+    return dst;
 }
 
 } // namespace imglib::ops

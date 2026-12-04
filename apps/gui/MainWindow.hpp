@@ -95,6 +95,10 @@ public:
     // Açılan dosyalar "son açılanlar" listesine yazılsın mı (otomatik kontrollerde kapatılır).
     void setRecordRecent(bool on) noexcept { recordRecent_ = on; }
 
+    // Deneme görüntüleri klasörü: dağıtım paketinde programın yanındaki "samples", derleme klasöründen
+    // çalışırken kaynak ağacındaki (birkaç üst klasörde aranır). Bulunamazsa boş metin.
+    [[nodiscard]] static QString samplesFolder();
+
 protected:
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -118,6 +122,7 @@ private:
 
     // Kullanıcı eylemleri
     void openDialog();
+    void openSamplesDialog();
     void openRecent(const QString& path);
     void saveDialog();
     void saveRecipeDialog();
@@ -179,6 +184,10 @@ private:
     QString previewMessage_;
     QString previewError_;
     quint64 previewSerial_ = 0; // gösterilen önizlemenin sıra numarası (eski sonuçlar atılır)
+    // Uygula'dan hemen sonra: seçili filtre yeni girdide kendiliğinden yeniden önizlenmez (Kaydet ve ekran
+    // görüntüsü de hesaplatmaz), yoksa aynı filtre ikinci kez uygulanmış olurdu. Ayar değişince, filtre
+    // seçilince, F5'le ya da geçmişte gezinince biter.
+    bool previewHeld_ = false;
     HistogramData inputHistogram_;
     HistogramData previewHistogram_;
     const imglib::Filter* requestedFilter_ = nullptr; // son istenen önizleme (aynısını tekrar isteme)
@@ -263,6 +272,7 @@ private:
 
     QAction* openAct_ = nullptr;
     QAction* sampleAct_ = nullptr;
+    QAction* samplesAct_ = nullptr;
     QAction* saveAct_ = nullptr;
     QAction* saveRecipeAct_ = nullptr;
     QAction* loadRecipeAct_ = nullptr;

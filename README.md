@@ -14,24 +14,49 @@ Uygulamada bir görüntü açılır, kütüphanedeki filtreler uygulanır, sonu�
 | `ImageLab` | Qt 6 masaüstü uygulaması (arayüz bileşenleri `imagelab_gui` kütüphanesinde) |
 | `imglib_tests` | GoogleTest birim testleri |
 | `imagelab_gui_tests` | Qt Test arayüz testleri (pencere ekransız açılır, kullanıcı gibi sürülür) |
+| `imagelab_samples` | `samples/` klasöründeki deneme görüntülerini kodla üretir (`tools/gen_samples.cpp`) |
 
 ## Filtreler
 
-7 kategoride 24 filtre. Arayüz ve komut satırı aynı kayıt defterini kullanır: her filtre iki tarafta da aynı kimlikle
+10 kategoride 39 filtre. Arayüz ve komut satırı aynı kayıt defterini kullanır: her filtre iki tarafta da aynı kimlikle
 çalışır, parametreleri `imglib-cli --list` gösterir.
 
 | Kategori | Filtreler (kimlik) |
 |---|---|
-| Renk | gri tonlama `grayscale` · negatif `invert` · parlaklık/kontrast `brightness_contrast` · gamma `gamma` · eşikleme `threshold` · sepya `sepia` · posterleştirme `posterize` |
-| Geometri | çevir `flip` · 90° döndür `rotate` · kırp `crop` · ölçekle `scale` · yeniden boyutlandır `resize` |
-| Bulanıklaştırma | kutu `box_blur` · Gauss `gaussian` · medyan `median` |
+| Hazır zincirler | belge tarama `document_scan` · nesne sayma `count_objects` |
+| Renk | gri tonlama `grayscale` · negatif `invert` · parlaklık/kontrast `brightness_contrast` · gamma `gamma` · ton/doygunluk `hsv` · eşikleme `threshold` · sepya `sepia` · posterleştirme `posterize` |
+| Geometri | çevir `flip` · 90° döndür `rotate` · serbest açıyla döndür `rotate_free` · kırp `crop` · ölçekle `scale` · yeniden boyutlandır `resize` |
+| Bulanıklaştırma | kutu `box_blur` · Gauss `gaussian` · medyan `median` · kenar koruyan `bilateral` |
 | Keskinleştirme | keskinleştir `sharpen` · keskinlik maskesi `unsharp` |
-| Kenar bulma | Sobel `sobel` · Prewitt `prewitt` · Laplace `laplacian` · kabartma `emboss` |
+| Kenar bulma | Sobel `sobel` · Prewitt `prewitt` · Canny `canny` · Laplace `laplacian` · kabartma `emboss` · Hough doğruları `hough` |
 | Histogram | histogram eşitleme `equalize` · otomatik kontrast `auto_contrast` |
+| Bölütleme | Otsu eşikleme `otsu` · uyarlamalı eşikleme `adaptive_threshold` · morfoloji `morphology` · bağlı bileşenler `components` |
+| Efekt | gürültü ekle `noise` · Floyd–Steinberg `dither` · piksel mozaik `pixelate` · vinyet `vignette` |
 | Konvolüsyon | özel 3×3 çekirdek `kernel3x3` |
+
+**Hazır zincirler** tek adımda birkaç işlem yapar:
+- **Belge tarama:** gri → hafif Gauss → uyarlamalı eşik (gölgeli sayfada da temiz) ya da Otsu → siyah-beyaz sayfa.
+- **Nesne sayma:** gri → Gauss → Otsu eşiği → açma (gürültü ve ince köprüler silinir) → bağlı bileşen etiketleme.
+  Nesneler numaralanır ve renklenir; "11 nesne bulundu · Otsu eşiği 117 · açık nesneler" gibi bir sonuç yazılır.
+  Nesnelerin zeminden açık mı koyu mu olduğu kendiliğinden seçilir (az olan sınıf nesnedir).
 
 Komşuluk filtrelerinde görüntü kenarının nasıl doldurulacağı seçilebilir: uzat (en yakın piksel), yansıt ya da sıfır.
 Kutu bulanıklığının hızı yarıçaptan bağımsızdır (kayan toplam); Gauss iki 1B geçişle, medyan kayan histogramla hesaplanır.
+
+## Örnek görüntüler
+
+`samples/` klasöründe denemek için 20 görüntü var: paralar, gölgeli belge, manzara, gürültülü manzara, perspektifte yol,
+mikroskop hücreleri, gece şehri, sisli göl, renk çemberi, test deseni (zone plate, Siemens yıldızı), bulanık tabela,
+meyveler, karanlık fotoğraf, 32 × 32 piksel simge, saydam etiket, ay yüzeyi (gri PGM), geometrik şekiller (BMP),
+karlı manzara (Türkçe adlı dosya), 4K gün batımı ve renk kartı (PPM). Biçimler PNG, JPEG, BMP, PGM, PPM; gri, RGB ve
+saydam (RGBA). Hangi görüntüde hangi filtrenin denenebileceği [samples/README.md](samples/README.md) dosyasında.
+
+Arayüzde **Dosya → Örnek görüntüler…** ya da karşılama ekranındaki bağlantı klasörü açar. Görüntülerin hepsi kodla
+çizilir (dış kaynak yok), yeniden üretmek için:
+
+```powershell
+build\release\tools\imagelab_samples.exe samples
+```
 
 ## Derleme (Windows, MSYS2 UCRT64)
 
@@ -127,5 +152,39 @@ posterize levels=5
 flip direction=0
 ```
 
+Seçenekli parametreler sıra numarasıyla verilir (`interp=0`); her seçeneğin numarasını `--list` gösterir.
+
+```powershell
+imglib-cli samples\paralar.jpg -f count_objects -o sayim.png      # 11 nesne bulundu · Otsu eşiği 117 · açık nesneler
+imglib-cli samples\belge.jpg -f document_scan -o tarama.png       # gölgeli sayfa → siyah-beyaz
+imglib-cli samples\yol.jpg -f hough -o yol_dogrular.png           # 3 doğru bulundu
+```
+
 Biçimler: PNG ve JPEG (stb_image ile); BMP ve PPM/PGM (`lib/src/io/` altında elle yazılmış kodlayıcılar).
-Türkçe karakterli dosya adları desteklenir.
+Türkçe karakterli dosya adları desteklenir. Saydam (RGBA) görüntüler okunurken beyaz zemine oturtulur.
+
+## Çok çekirdek
+
+Filtreler satırları iş parçacıklarına böler; sonuç iş parçacığı sayısından bağımsızdır (bayt bayt aynı).
+`--threads N` sayıyı sabitler (0 = otomatik, çekirdek sayısı). `--bench` her filtreyi tek ve çok iş parçacığıyla ölçer:
+
+```powershell
+imglib-cli --bench                                         # 1920×1080 yapay görüntü, bütün filtreler
+imglib-cli foto.jpg --bench -f "median radius=3" -f canny --repeat 5
+```
+
+```text
+Hız ölçümü: yapay test görüntüsü, 1920×1080, 3 kanal · her ölçüm 5 kez, en iyisi alınır · varsayılan ayarlar
+
+adım                  1 iş parçacığı    16 iş parçacığı   hızlanma
+median                      249.2 ms            21.8 ms      11.4×
+bilateral                  1399.4 ms           164.0 ms       8.5×
+rotate_free                  46.8 ms             5.8 ms       8.0×
+hsv                          52.3 ms             8.0 ms       6.6×
+gaussian                     23.6 ms             6.1 ms       3.9×
+…
+toplam                     2244.2 ms           393.8 ms       5.7×
+```
+
+Ağır, satırları bağımsız filtreler 6–11 kat hızlanır. Floyd–Steinberg ve bağlı bileşen etiketleme algoritma gereği
+sıralıdır. Ölçümün tamamı ve nedenleri: [PLAN.md](PLAN.md), "Faz 6 hız ölçümü".

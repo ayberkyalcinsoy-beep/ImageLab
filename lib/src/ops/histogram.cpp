@@ -1,8 +1,12 @@
 #include <imglib/ops/histogram.hpp>
 
+#include <imglib/parallel.hpp>
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <mutex>
 #include <numeric>
 #include <stdexcept>
 #include <string>
@@ -25,10 +29,23 @@ Histogram histogram(const Image& src, int channel) {
     const int ch = src.channels();
     if (channel < 0 || channel >= ch)
         throw std::invalid_argument("imglib::histogram: kanal 0–" + std::to_string(ch - 1) + " aralığında olmalı");
+    // Her parça kendi yerel histogramını sayar, sonra toplama eklenir (tam sayı toplamı: sıra önemsiz).
     Histogram h{};
-    const std::uint8_t* p = src.data();
+    std::mutex mutex;
     const auto step = static_cast<std::size_t>(ch);
-    for (std::size_t i = static_cast<std::size_t>(channel), n = src.size(); i < n; i += step) ++h[p[i]];
+    const std::size_t len = src.rowSize();
+    parallelFor(
+        0, src.height(),
+        [&](int y0, int y1) {
+            Histogram local{};
+            for (int y = y0; y < y1; ++y) {
+                const std::uint8_t* r = src.row(y);
+                for (std::size_t i = static_cast<std::size_t>(channel); i < len; i += step) ++local[r[i]];
+            }
+            const std::lock_guard lock(mutex);
+            for (std::size_t v = 0; v < local.size(); ++v) h[v] += local[v];
+        },
+        std::max(rowGrain(src.width(), 1, 0.5), 8));
     return h;
 }
 
@@ -87,15 +104,22 @@ Image equalize(const Image& src, ColorMode mode) {
     const int ch = src.channels();
     if (ch < 3) return applyLut(src, equalizationLut(histogram(src, 0))); // gri (+ alfa)
 
-    Image dst = src;
-    std::uint8_t* d = dst.data();
-    const std::size_t n = src.pixelCount();
+    Image dst = src; // alfa (varsa) olduğu gibi kalır
+    const int w = src.width();
     const auto step = static_cast<std::size_t>(ch);
     if (mode == ColorMode::PerChannel) {
-        for (int c = 0; c < 3; ++c) {
-            const Lut lut = equalizationLut(histogram(src, c));
-            for (std::size_t i = static_cast<std::size_t>(c); i < n * step; i += step) d[i] = lut[d[i]];
-        }
+        const std::array<Lut, 3> luts{equalizationLut(histogram(src, 0)), equalizationLut(histogram(src, 1)),
+                                      equalizationLut(histogram(src, 2))};
+        parallelFor(
+            0, src.height(),
+            [&](int y0, int y1) {
+                for (int y = y0; y < y1; ++y) {
+                    std::uint8_t* p = dst.row(y);
+                    for (int x = 0; x < w; ++x, p += step)
+                        for (std::size_t c = 0; c < 3; ++c) p[c] = luts[c][p[c]];
+                }
+            },
+            rowGrain(w, ch, 0.25));
         return dst;
     }
 
@@ -103,12 +127,19 @@ Image equalize(const Image& src, ColorMode mode) {
     // (ağırlıkların toplamı 1), kanallar arasındaki farklar (renk tonu) korunur.
     const Image gray = grayscale(src);
     const Lut lut = equalizationLut(histogram(gray, 0));
-    const std::uint8_t* y = gray.data();
-    for (std::size_t i = 0; i < n; ++i) {
-        const int delta = lut[y[i]] - y[i];
-        std::uint8_t* p = d + i * step;
-        for (int c = 0; c < 3; ++c) p[c] = clampByte(p[c] + delta);
-    }
+    parallelFor(
+        0, src.height(),
+        [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y) {
+                const std::uint8_t* g = gray.row(y);
+                std::uint8_t* p = dst.row(y);
+                for (int x = 0; x < w; ++x, p += step) {
+                    const int delta = lut[g[x]] - g[x];
+                    for (std::size_t c = 0; c < 3; ++c) p[c] = clampByte(p[c] + delta);
+                }
+            }
+        },
+        rowGrain(w, ch, 0.5));
     return dst;
 }
 

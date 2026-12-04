@@ -16,6 +16,7 @@ endif()
 
 option(IMAGELAB_BUILD_GUI   "Qt 6 masaüstü uygulamasını derle" ON)
 option(IMAGELAB_BUILD_TESTS "Birim testlerini derle (GoogleTest indirilir)" ON)
+option(IMAGELAB_BUILD_TOOLS "Yardımcı araçları derle (örnek görüntü üreticisi)" ON)
 
 # Kaynak dosyalar UTF-8 (Türkçe metinler). GCC zaten UTF-8 okur, MSVC'ye söylemek gerekir.
 if(MSVC)
@@ -32,6 +33,10 @@ endif()
 
 add_subdirectory(lib)
 add_subdirectory(apps/cli)
+
+if(IMAGELAB_BUILD_TOOLS)
+    add_subdirectory(tools)
+endif()
 
 if(IMAGELAB_BUILD_GUI)
     add_subdirectory(apps/gui)

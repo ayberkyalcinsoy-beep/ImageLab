@@ -10,6 +10,7 @@
 
 class QFrame;
 class QLabel;
+class QToolButton;
 class QVBoxLayout;
 
 class EmptyState : public QWidget {
@@ -31,9 +32,13 @@ public:
     void setDragging(bool on);
     [[nodiscard]] bool isDragging() const noexcept { return dragging_; }
 
+    // Örnek görüntüler klasörü bulunduysa "klasörden seçin" bağlantısı görünür.
+    void setSamplesAvailable(bool on);
+
 signals:
     void openRequested();
     void sampleRequested();
+    void samplesFolderRequested();
     void recentRequested(const QString& path);
     void clearRecentRequested();
 
@@ -41,6 +46,7 @@ private:
     QFrame* zone_ = nullptr;
     QWidget* badge_ = nullptr;
     QLabel* title_ = nullptr;
+    QToolButton* samplesLink_ = nullptr;
     QWidget* recentSection_ = nullptr;
     QVBoxLayout* recentRows_ = nullptr;
     QStringList recentPaths_;

@@ -178,11 +178,19 @@ EmptyState::EmptyState(QWidget* parent) : QWidget(parent) {
     buttons->addWidget(open);
     buttons->addWidget(sample);
     buttons->addStretch(1);
+    samplesLink_ = new QToolButton;
+    samplesLink_->setObjectName(QStringLiteral("emptySamples"));
+    samplesLink_->setText(tr("ya da örnek görüntüler klasöründen seçin…"));
+    samplesLink_->setToolTip(tr("Farklı biçim ve boyutlarda 20 deneme görüntüsü (samples klasörü)"));
+    samplesLink_->setProperty("variant", "link");
+    samplesLink_->setCursor(Qt::PointingHandCursor);
+    samplesLink_->setVisible(false);
     zone->addWidget(badge, 0, Qt::AlignHCenter);
     zone->addWidget(title_);
     zone->addWidget(text, 0, Qt::AlignHCenter);
     zone->addSpacing(6);
     zone->addLayout(buttons);
+    zone->addWidget(samplesLink_, 0, Qt::AlignHCenter);
 
     // Son açılanlar
     recentSection_ = new QWidget;
@@ -252,8 +260,13 @@ EmptyState::EmptyState(QWidget* parent) : QWidget(parent) {
 
     connect(open, &QPushButton::clicked, this, &EmptyState::openRequested);
     connect(sample, &QPushButton::clicked, this, &EmptyState::sampleRequested);
+    connect(samplesLink_, &QToolButton::clicked, this, &EmptyState::samplesFolderRequested);
     connect(clear, &QToolButton::clicked, this, &EmptyState::clearRecentRequested);
     setRecent({});
+}
+
+void EmptyState::setSamplesAvailable(bool on) {
+    samplesLink_->setVisible(on);
 }
 
 void EmptyState::setRecent(const QList<RecentFile>& files) {

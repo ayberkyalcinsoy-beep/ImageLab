@@ -172,7 +172,10 @@ bool paramBool(const Params& params, std::string_view key) {
 std::string formatNumber(double value) {
     if (value == 0.0) value = 0.0; // −0 → 0
     char buf[64];
-    const auto [end, ec] = std::to_chars(buf, buf + sizeof buf, value); // en kısa, geri okunabilir gösterim
+    // En kısa, geri okunabilir gösterim; ama tam sayılar bilimsel gösterime kaçmasın (100000, 1e+05 değil).
+    const bool integral = std::abs(value) < 1e15 && value == std::trunc(value);
+    const auto [end, ec] = integral ? std::to_chars(buf, buf + sizeof buf, value, std::chars_format::fixed, 0)
+                                    : std::to_chars(buf, buf + sizeof buf, value);
     if (ec != std::errc{}) return "?";
     return std::string(buf, end);
 }

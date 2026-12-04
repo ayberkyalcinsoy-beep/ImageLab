@@ -31,4 +31,11 @@ template <PixelType T>
 template <PixelType T>
 [[nodiscard]] BasicImage<T> resize(const BasicImage<T>& src, int width, int height, Interp interp = Interp::Bilinear);
 
+// Keyfi açıyla döndürme (8 bit). degrees > 0: saat yönünde. Ters eşleme: her hedef piksel için kaynaktaki
+// karşılığı bulunur ve örneklenir, böylece boşluk kalmaz. expand: tuval döndürülmüş görüntüyü tam
+// kapsayacak kadar büyür; değilse boyut aynı kalır, köşeler kırpılır. Kaynak dışına düşen yerler
+// `background` rengini alır (alfa kanalı varsa saydam olur). Bilineerde kenarlar da yumuşak geçer.
+[[nodiscard]] Image rotate(const Image& src, double degrees, bool expand = true, Interp interp = Interp::Bilinear,
+                           std::uint8_t background = 0);
+
 } // namespace imglib::ops

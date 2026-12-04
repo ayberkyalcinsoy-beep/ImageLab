@@ -5,6 +5,9 @@
 // Pikseller tek bir std::vector içinde, satır satır ve kanallar yan yana
 // (RGBRGB…) tutulur. Kopyalama std::vector'den gelir; taşıma işlemleri
 // kaynak nesneyi tutarlı biçimde "boş" bıraktığı için elle yazılmıştır.
+// Bellek PixelAllocator'dan gelir: büyük bloklar yeniden kullanılır (memory.hpp).
+
+#include <imglib/memory.hpp>
 
 #include <algorithm>
 #include <cassert>
@@ -149,7 +152,7 @@ private:
     int w_ = 0;
     int h_ = 0;
     int ch_ = 0;
-    std::vector<T> px_;
+    std::vector<T, PixelAllocator<T>> px_;
 };
 
 using Image = BasicImage<std::uint8_t>; // dış API: kanal başına 8 bit
@@ -208,25 +211,19 @@ template <PixelType T>
     return static_cast<std::uint8_t>(v < 0 ? 0 : (v > 255 ? 255 : v));
 }
 
+// Renk kanalı sayısı: 2 ve 4 kanallı görüntülerde son kanal alfadır; renk işlemleri ona dokunmaz.
+[[nodiscard]] constexpr int colorChannels(int channels) noexcept {
+    return (channels == 2 || channels == 4) ? channels - 1 : channels;
+}
+
 // ITU-R BT.601 parlaklık (luma) ağırlıkları.
 [[nodiscard]] constexpr double luminance(double r, double g, double b) noexcept {
     return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 
-[[nodiscard]] inline ImageF toFloat(const Image& src) {
-    if (src.empty()) return {};
-    ImageF out(src.width(), src.height(), src.channels());
-    std::transform(src.begin(), src.end(), out.begin(), [](std::uint8_t v) { return static_cast<float>(v); });
-    return out;
-}
-
-[[nodiscard]] inline Image toByte(const ImageF& src) {
-    if (src.empty()) return {};
-    Image out(src.width(), src.height(), src.channels());
-    std::transform(src.begin(), src.end(), out.begin(),
-                   [](float v) { return saturateByte(static_cast<double>(v)); });
-    return out;
-}
+// Bayt ↔ float dönüşümleri (satırlar çok çekirdekte). toByte yuvarlar ve [0, 255]'e kırpar.
+[[nodiscard]] ImageF toFloat(const Image& src);
+[[nodiscard]] Image toByte(const ImageF& src);
 
 // Boş görüntü gelirse işlem adıyla anlaşılır bir hata fırlatır.
 template <PixelType T>

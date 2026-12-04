@@ -22,14 +22,14 @@ Akış: kullanıcı resmi açar → filtre ve parametre seçer → kütüphane i
 | Karanlık / soluk fotoğraf | Histogram eşitleme | Detayları görünür hale gelmiş fotoğraf | Röntgen, gece kamerası iyileştirme |
 | Gölgeli belge fotoğrafı | Otsu eşik | Temiz siyah-beyaz "taranmış" sayfa | Telefon belge tarayıcıları |
 | Karıncalı (gürültülü) fotoğraf | Median | Temizlenmiş fotoğraf | Eski fotoğraf onarma |
-| Masadaki paralar / hücreler | Eşik + bağlı bileşen | Her nesne ayrı renkte + **"7 nesne bulundu"** | Ürün / hücre sayma |
+| Masadaki paralar / hücreler | Eşik + bağlı bileşen | Her nesne ayrı renkte + **"11 nesne bulundu"** | Ürün / hücre sayma |
 | Büyük fotoğraf | Boyutlandır, kırp, döndür | Yeni boyutlu resim | Küçük resim (thumbnail) üretme |
 
 **Demoda öne çıkacak hazır zincirler** (tek tık, `Pipeline` ile — projeye "gerçekten işe yarıyor" hissi verir):
 - **Belge tarama:** gri → hafif Gauss → Otsu eşik → temiz siyah-beyaz sayfa
 - **Nesne sayma:** gri → Otsu eşik → bağlı bileşen etiketleme → renkli etiketler + "N nesne bulundu"
 
-Bu yüzden Faz 6'da ilk yapılacaklar Otsu ve bağlı bileşen etiketleme.
+Bu yüzden Faz 6'da ilk yapılacaklar Otsu ve bağlı bileşen etiketleme. ✅ İkisi de Faz 6'da tek tıklık hazır zincir oldu (`document_scan`, `count_objects`); `samples/` klasöründeki `belge.jpg` ve `paralar.jpg` ile denenir.
 
 ## 1. Kapsam
 
@@ -314,12 +314,12 @@ Bu tablonun hepsi Faz 4'te ✅.
 
 | İşlem | Not |
 |---|---|
-| Otsu otomatik eşik | histogramda sınıflar arası varyansı maksimize et |
+| ✅ Otsu otomatik eşik | histogramda sınıflar arası varyansı maksimize et; yanında uyarlamalı (yerel ortalama) eşik (Faz 6) |
 | ✅ Laplacian, Prewitt | yeni çekirdek, aynı konvolüsyon kodu (Faz 4) |
-| Morfoloji: erozyon, genişleme, açma, kapama | komşulukta min / max |
-| RGB ↔ HSV | ton kaydırma, doygunluk |
-| Sepya ✅, emboss ✅, piksel mozaik, vinyet | demo için etkileyici, yazması kolay (sepya Faz 2, emboss Faz 4) |
-| Gürültü ekleme (tuz-biber, Gauss) | median / Gauss ile temizleme demosu |
+| ✅ Morfoloji: erozyon, genişleme, açma, kapama | komşulukta min / max; kare ya da disk yapı elemanı (Faz 6) |
+| ✅ RGB ↔ HSV | ton kaydırma, doygunluk, parlaklık (Faz 6) |
+| ✅ Sepya, emboss, piksel mozaik, vinyet | demo için etkileyici, yazması kolay (sepya Faz 2, emboss Faz 4, mozaik ve vinyet Faz 6) |
+| ✅ Gürültü ekleme (tuz-biber, Gauss) | median / Gauss ile temizleme demosu; tohumlu, her seferinde aynı gürültü (Faz 6) |
 | ✅ Otomatik kontrast (histogram germe) | min–max normalizasyon; uçlardan yüzdelik kırpma ile aykırı pikseller yok sayılır (Faz 4) |
 | ✅ Özel 3×3 çekirdek | ağırlıkları kullanıcı girer; bölen, ofset, mutlak değer, kenar modu (Faz 4) |
 
@@ -327,13 +327,13 @@ Bu tablonun hepsi Faz 4'te ✅.
 
 | İşlem | Not |
 |---|---|
-| **Canny** kenar dedektörü | Gauss → Sobel (büyüklük + yön) → maksimum olmayanı bastır → çift eşik → histerezis |
-| Floyd–Steinberg dithering | hata yayma |
-| Bağlı bileşen etiketleme | BFS / union-find; nesne sayma |
-| Hough doğru dönüşümü | (ρ, θ) birikim dizisi |
-| Bilateral filtre | kenarı koruyan yumuşatma |
-| Keyfi açıyla döndürme | ters eşleme + bilinear |
-| Çok çekirdekli işleme | satırları `std::jthread`'lere böl; tek / çok iş parçacığı hız tablosu |
+| ✅ **Canny** kenar dedektörü | Gauss → Sobel (büyüklük + yön) → maksimum olmayanı bastır → çift eşik → histerezis (Faz 6) |
+| ✅ Floyd–Steinberg dithering | hata yayma; gri ya da renkli, kanal başına 2–16 ton (Faz 6) |
+| ✅ Bağlı bileşen etiketleme | iki geçişli union-find, 4 / 8 komşuluk, en küçük alan süzgeci; nesne sayma (Faz 6) |
+| ✅ Hough doğru dönüşümü | (ρ, θ) birikim dizisi; Canny kenarlarından, bulunan doğrular kırmızıyla çizilir (Faz 6) |
+| ✅ Bilateral filtre | kenarı koruyan yumuşatma: ağırlık = uzaklık Gauss'u × renk farkı Gauss'u (Faz 6) |
+| ✅ Keyfi açıyla döndürme | ters eşleme + bilinear; tuval sığacak kadar büyütülebilir (Faz 6) |
+| ✅ Çok çekirdekli işleme | satırlar parçalara bölünür, kalıcı iş parçacığı havuzu çalıştırır; `imglib-cli --bench` tek / çok iş parçacığı tablosu (Faz 6, aşağıda) |
 | Integral image | O(1) box blur; büyük çekirdekte dramatik hızlanma. ✅ Faz 4'te **kayan toplamla** yapıldı: aynı O(1), tam görüntü boyu tablo yerine satır başına toplam |
 
 ### Faz 4 hız ölçümü
@@ -351,7 +351,42 @@ Bu tablonun hepsi Faz 4'te ✅.
 | `kernel3x3` (keskinleştirme) | 65 ms | sıfır ağırlıklar atlanır |
 
 İç döngüler düz bellek üzerinde çalışır: satır kenarları genişletilmiş bir kopyaya alınır, her ağırlık için bütün satır
-tek seferde çarpılıp toplanır → derleyici SIMD ile vektörleştirir (Gauss σ=20'de 1324 → 392 ms). Çok çekirdek Faz 6'da.
+tek seferde çarpılıp toplanır → derleyici SIMD ile vektörleştirir (Gauss σ=20'de 1324 → 392 ms). Çok çekirdek aşağıda.
+
+### Faz 6 hız ölçümü: tek / çok iş parçacığı
+
+`imglib-cli --bench --repeat 5`: 1920 × 1080 RGB yapay görüntü, her filtre varsayılan ayarlarıyla, 5 denemenin en
+iyisi. Intel Core i5-13450HX (10 çekirdek, 16 mantıksal), GCC 16 `-O3`. Sonuç bayt bayt aynıdır: her parça yalnızca
+kendi satırlarını yazar (`tests/test_parallel.cpp` 1, 2, 3, 7 ve otomatik iş parçacığıyla karşılaştırır).
+
+| Filtre | 1 iş parçacığı | 16 iş parçacığı | Hızlanma | Neden |
+|---|---:|---:|---:|---|
+| `median` | 249 ms | 22 ms | 11,4× | piksel başına ağır iş, satırlar bağımsız |
+| `bilateral` | 1399 ms | 164 ms | 8,5× | |
+| `rotate_free` · `pixelate` | 47 · 12 ms | 5,8 · 1,4 ms | 8,0× · 8,4× | |
+| `hsv` · `sepia` · `vignette` | 52 · 12 · 21 ms | 8,0 · 2,0 · 3,5 ms | 6,6× · 6,0× · 5,9× | piksel başına kayan nokta hesabı |
+| `invert` · `gamma` · `equalize` | 2,6 · 2,7 · 8,7 ms | 0,7 · 0,6 · 1,9 ms | 4,0× · 4,2× · 4,7× | tablo bakışı: bellek hızıyla sınırlı |
+| `gaussian` · `sharpen` · `sobel` · `canny` | 24 · 25 · 18 · 30 ms | 6,1 · 8,1 · 6,7 · 10,5 ms | 3,9× · 3,1× · 2,6× · 2,9× | float ara görüntüler, birkaç geçiş |
+| `document_scan` · `count_objects` | 18 · 34 ms | 7,0 · 19 ms | 2,6× · 1,8× | zincirin bir kısmı sıralı |
+| `components` · `dither` | 21 · 37 ms | 16 · 35 ms | 1,3× · 1,1× | algoritma sıralı (aşağıda) |
+| **39 filtrenin toplamı** | **2244 ms** | **394 ms** | **5,7×** | |
+
+- **Bölüşüm:** `parallelFor(begin, end, fn, grain)` satırları eşit parçalara böler; parça en az `rowGrain` satırdır
+  (yaklaşık 32 bin "iş birimi"), küçük görüntüde iş parçacığı hiç açılmaz. İç içe çağrı sırayla çalışır.
+- **İş parçacığı havuzu:** ilk sürüm her çağrıda 15 `std::jthread` açıp kapatıyordu: çağrı başına ~0,6 ms. Sobel
+  9 geçişte bu maliyeti 9 kez öder; 16 iş parçacığında süre 32 ms, hızlanma 1,2× idi. Kalıcı havuzla (işçiler
+  `std::condition_variable`'da bekler, boşalan bir sonraki parçayı alır) çağrı başına maliyet ~1 µs; Sobel 6,7 ms.
+  Havuz başka bir çağrıyla meşgulse (arayüzde önizleme ile uygulama aynı anda) çağıran geçici iş parçacıkları açar, beklemez.
+- **Bellek:** 25 MB'lık yeni bir float tampona ilk yazış 7,8 ms, aynı belleğe yeniden yazış 1,2 ms: işletim sistemi
+  sayfaları ilk dokunuşta bağlar ve bu iş çekirdek sayısıyla hızlanmaz. Görüntüler `PixelAllocator` ile ayrılır: serbest
+  kalan büyük bloklar (≥ 256 KB, en çok 16 blok / 256 MB) bekletilip aynı boyutta yeni görüntüye verilir. Yeni görüntü
+  yine sıfırla başlar; yalnızca bellek yeniden kullanılır.
+- **Adım adım** (39 filtrenin toplamı, 16 iş parçacığı): ilk sürüm 706 ms (3,0×) → bellek önbelleği ve seri kalan
+  dönüşüm döngüleri (gri, bayt ↔ float, gradyan büyüklüğü) paralel: 542 ms (4,3×) → iş parçacığı havuzu: 433 ms (4,9×)
+  → histogram, eşitleme, sepya, çevirme ve 90° döndürme de paralel: 394 ms (5,7×).
+- **Seri kalanlar (Amdahl):** Floyd–Steinberg her pikselin hatasını sağ ve alt komşulara taşır: bir sonraki piksel
+  öncekini bekler. Bağlı bileşen etiketlemenin birleşim-bul geçişi ve Canny'nin histerezisi (kesin kenardan yığınla
+  yayılma) de sıralıdır. Bu kısımlar toplam süreyi sınırlar.
 
 ## 7. GUI tasarımı
 
@@ -446,7 +481,9 @@ QImage toQImage(const imglib::Image& img) {
 imglib-cli foto.jpg -o sonuc.png -f grayscale -f "gaussian sigma=2" -f sobel
 imglib-cli --list                                      # filtreler + parametreleri
 imglib-cli foto.jpg -o sonuc.png --recipe zincir.txt   # tarif dosyası (GUI'den de kaydedilebilir)
-imglib-cli foto.jpg --bench                            # her filtrenin süresi (ms) — Faz 6
+imglib-cli foto.jpg --bench                            # her filtre: 1 ve N iş parçacığıyla süre, hızlanma (Faz 6)
+imglib-cli --bench -f "median radius=3" --repeat 5     # yalnız verilen adımlar; girdi yoksa 1920×1080 yapay görüntü
+imglib-cli foto.jpg -f canny --threads 4 -o k.png      # iş parçacığı sayısı (0 = otomatik)
 ```
 
 Adım sözdizimi: `<filtre> anahtar=değer ...` (boşluksuz `=`, ondalık ayırıcı nokta). Zincir çalışırken her adımın süresi zaten yazdırılır.
@@ -478,7 +515,7 @@ Filtre adları `Filter::id()`'den gelir: CLI ve GUI aynı registry'yi kullanır,
 | **3** ✅ | GUI: aç, filtre ağacı + arama, otomatik parametre paneli, önce/sonra, canlı önizleme, **Uygula** ile zincirleme, kaydet, tarif kaydet/uygula · Qt Test arayüz testleri | **İlk demo edilebilir sürüm** | 3–4 gün |
 | **4** ✅ | `Kernel` + konvolüsyon + `BorderMode` · box (kayan toplam) / Gauss (ayrılabilir) · keskinleştirme + unsharp · median (Huang) · Sobel / Prewitt / Laplace / kabartma · histogram + eşitleme + otomatik kontrast · özel 3×3 çekirdek (12 yeni filtre) | Yeni filtreler GUI'de kendiliğinden görünüyor | 3–5 gün |
 | **5** ✅ | Geri/ileri al + adım listesi · arka plan işleme · süre ölçümü · histogram widget · sürükle-bırak · yakınlaştırma · yeni arayüz tasarımı (koyu tema, bölünmüş karşılaştırma, karşılama ekranı, son açılanlar) | Akıcı, cilalı uygulama | 2–3 gün |
-| **6** | Önce Otsu + bağlı bileşen → hazır zincirler (§0) · sonra diğer bonuslar (§6) | Belge tarama ve nesne sayma tek tıkla çalışıyor | esnek |
+| **6** ✅ | Otsu + uyarlamalı eşik · bağlı bileşen → hazır zincirler (belge tarama, nesne sayma) · Canny · Hough · bilateral · serbest döndürme · morfoloji · HSV · gürültü · Floyd–Steinberg · mozaik · vinyet (15 yeni filtre, toplam 39) · çok çekirdek (iş parçacığı havuzu, piksel belleği önbelleği, `--bench`) · 20 örnek görüntü (`samples/`, `tools/gen_samples.cpp`) | Belge tarama ve nesne sayma tek tıkla çalışıyor | esnek |
 | **7** | README · rapor · ekran görüntüleri · dağıtım scripti | Başka PC'de çalışan zip | 1–2 gün |
 
 Tahminler kabaca, günde 2–3 saat çalışmaya göre.
@@ -499,7 +536,8 @@ Tahminler kabaca, günde 2–3 saat çalışmaya göre.
 | RAII, Rule of Zero, move semantiği | `std::vector` tamponlu resim, `std::unique_ptr<Filter>` |
 | STL | `vector`, `array` (LUT), `map`, `<algorithm>` (`nth_element`, `transform`), `std::function`, lambda |
 | Hata yönetimi | `IOError : std::runtime_error`, `std::invalid_argument` |
-| Modern standart kütüphane | `std::filesystem`, `std::chrono`, `std::jthread` |
+| Modern standart kütüphane | `std::filesystem`, `std::chrono`, `std::jthread`, `std::mutex` + `std::condition_variable` (iş parçacığı havuzu), `thread_local`, `std::atomic` |
+| Özel ayırıcı (allocator) | `PixelAllocator<T>`: `std::vector`'ün ayırıcısı, büyük blokları yeniden kullanır (`memory.hpp`) |
 | Tasarım desenleri | Strategy (`Filter`), Factory/Registry, Composite (`Pipeline`), Memento (geri al) |
 | Mühendislik | CMake, birim testi, katmanlı mimari, git geçmişi |
 
@@ -517,6 +555,8 @@ Tahminler kabaca, günde 2–3 saat çalışmaya göre.
 | Statik kütüphanede kendini kaydeden global nesneleri linker atar | Açık `registerBuiltinFilters()` fonksiyonu, `main`'de çağır |
 | Yavaşlık | **Release** derle; sıcak döngüde `at()` yerine `row()`; ayrılabilir Gauss (O(k²) → O(2k)); nokta işlemlerinde LUT |
 | Büyük resimde pencere donar | `QtConcurrent::run` ile arka planda işle |
+| Çok çekirdekte hafif filtreler hızlanmıyor (1,0–1,5×) | Her çağrıda iş parçacığı açmak ~0,6 ms: kalıcı havuz. Yeni büyük bellek ilk yazışta yavaş (sayfa hatası): blok önbelleği. Kalan seri döngüler (gri, float dönüşümü, histogram) satır satır paralel |
+| Uygula'dan sonra Kaydet, filtreyi bir kez daha uygulayıp kaydediyordu (canlı önizleme yeni girdide yeniden hesaplanıyordu) | Uygula'dan sonra önizleme bekletilir; ayar, filtre seçimi, F5 ya da geçmişte gezinme bitirir. Arayüz testi: `applyThenSaveDoesNotApplyTwice` |
 | Geri al geçmişi bellek yer (12 MP RGB ≈ 36 MB / adım) | Geçmişi ~10–20 adımla sınırla |
 | Hocanın PC'sinde exe açılmıyor | Dağıtım scripti: `windeployqt` (Qt DLL'leri + eklentiler) + MSYS2'den gelen bağımlı DLL'ler (`libstdc++`, `libgcc`, ICU…) exe yanına kopyalanır — Faz 7'de |
 

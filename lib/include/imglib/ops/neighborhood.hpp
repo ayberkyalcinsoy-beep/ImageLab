@@ -39,6 +39,12 @@ inline constexpr int kMaxMedianRadius = 25;
 // Medyan: (2r+1)² komşuluğun ortanca değeri. Kayan histogram (Huang): piksel başına O(r).
 [[nodiscard]] Image median(const Image& src, int radius, BorderMode border = BorderMode::Clamp);
 
+// Bilateral: kenarı koruyan yumuşatma. Komşunun ağırlığı = uzaklık Gauss'u (σ uzay) × renk farkı Gauss'u
+// (σ renk, RGB'de Öklid uzaklığı). Kenarın öbür yakasındaki pikseller rengi çok farklı olduğu için neredeyse
+// hiç sayılmaz: düz bölgeler yumuşar, kenarlar keskin kalır. Pencere yarıçapı ⌈2σ uzay⌉. Alfa değişmez.
+inline constexpr double kMaxBilateralSigma = 10.0;
+[[nodiscard]] Image bilateral(const Image& src, double sigmaSpace, double sigmaColor);
+
 // --- keskinleştirme
 
 // 3×3 çekirdek: merkez 1 + 4a, dört komşu −a. a = 0 → görüntü değişmez.
@@ -66,6 +72,14 @@ struct Gradient {
 
 // |Laplace|: 4 komşu [0 1 0; 1 −4 1; 0 1 0] ya da köşegenlerle 8 komşu.
 [[nodiscard]] Image laplacian(const Image& src, bool diagonals = false, bool normalize = true);
+
+// Canny kenar bulucu (tek kanal 0 / 255, bir piksel kalınlığında kenarlar):
+//  1) Gauss bulanıklığı (σ ≤ 0 → atlanır), 2) Sobel ile gradyan büyüklüğü ve yönü,
+//  3) en büyük olmayanı bastırma: piksel gradyan yönündeki iki komşusundan güçlü değilse silinir,
+//  4) çift eşik + histerezis: büyüklük ≥ high olan kesin kenardır; low ile high arasındakiler ancak bir
+//     kesin kenara (8 komşulukla) bağlıysa kalır. Eşikler Sobel büyüklüğü birimindedir (keskin bir
+//     basamakta ≈ 4 × ton farkı). low > high verilirse yer değiştirilir.
+[[nodiscard]] Image canny(const Image& src, double sigma, double low, double high);
 
 // Kabartma: köşegen yönlü türev × strength + 128 (orta gri).
 [[nodiscard]] Image emboss(const Image& src, double strength = 1.0);
