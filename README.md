@@ -40,6 +40,19 @@ Derlenen araç: `build\release\apps\cli\imglib-cli.exe`
 imglib-cli foto.jpg -o foto.png          # biçim dönüştür (biçim uzantıdan seçilir)
 imglib-cli foto.png -o kucuk.jpg -q 60   # JPEG kalitesi 1-100
 imglib-cli --info foto.jpg               # boyut, kanal, kanal ortalamaları
+imglib-cli --list                        # filtreler ve parametreleri
+
+# filtre zinciri: -f adımları sırayla uygulanır, her adımın süresi yazdırılır
+imglib-cli foto.jpg -f grayscale -f "gamma gamma=1.8" -o sonuc.png
+imglib-cli foto.jpg --recipe tarif.txt -o sonuc.png
+```
+
+Tarif dosyası: her satır bir adım, `#` sonrası yorum.
+
+```text
+brightness_contrast brightness=10 contrast=1.3   # biraz canlandır
+posterize levels=5
+flip direction=0
 ```
 
 Biçimler: PNG ve JPEG (stb_image ile); BMP ve PPM/PGM (`lib/src/io/` altında elle yazılmış kodlayıcılar).

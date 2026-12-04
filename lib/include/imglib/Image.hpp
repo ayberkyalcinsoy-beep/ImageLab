@@ -11,6 +11,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -23,8 +24,10 @@ namespace imglib {
 template <class T>
 concept PixelType = std::is_arithmetic_v<T> && !std::is_same_v<T, bool>;
 
-// Bozuk dosya başlıklarına karşı üst sınır (32768 piksel).
+// Bozuk dosya başlıklarına ve kazara dev boyutlara karşı üst sınırlar:
+// kenar başına 32768 piksel, toplam 2^29 eleman (8 bit RGB için ~180 megapiksel).
 inline constexpr int kMaxDimension = 1 << 15;
+inline constexpr std::size_t kMaxElements = std::size_t{1} << 29;
 
 template <PixelType T>
 class BasicImage {
@@ -38,7 +41,7 @@ public:
         : w_(checkedDimension(width)),
           h_(checkedDimension(height)),
           ch_(checkedChannels(channels)),
-          px_(static_cast<std::size_t>(w_) * static_cast<std::size_t>(h_) * static_cast<std::size_t>(ch_), fill) {}
+          px_(checkedSize(w_, h_, ch_), fill) {}
 
     BasicImage(const BasicImage&) = default;
     BasicImage& operator=(const BasicImage&) = default;
@@ -130,6 +133,12 @@ private:
         return c;
     }
 
+    static std::size_t checkedSize(int w, int h, int c) {
+        const std::size_t n = static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * static_cast<std::size_t>(c);
+        if (n > kMaxElements) throw std::invalid_argument("imglib: görüntü çok büyük");
+        return n;
+    }
+
     [[nodiscard]] std::size_t index(int x, int y, int c) const noexcept {
         assert(contains(x, y) && c >= 0 && c < ch_);
         return (static_cast<std::size_t>(y) * static_cast<std::size_t>(w_) + static_cast<std::size_t>(x)) *
@@ -177,6 +186,21 @@ enum class BorderMode {
     if (!(v > 0.0)) return 0;
     if (v >= 255.0) return 255;
     return static_cast<std::uint8_t>(v + 0.5);
+}
+
+// double → T. Tam sayı tiplerinde yuvarlar ve tipin aralığına kırpar (NaN → en küçük değer);
+// kayan noktalı tiplerde doğrudan çevirir. Şablon kodunda (resize, konvolüsyon) kullanılır.
+template <PixelType T>
+[[nodiscard]] constexpr T saturateCast(double v) noexcept {
+    if constexpr (std::is_floating_point_v<T>) {
+        return static_cast<T>(v);
+    } else {
+        constexpr double lo = static_cast<double>(std::numeric_limits<T>::min());
+        constexpr double hi = static_cast<double>(std::numeric_limits<T>::max());
+        if (!(v > lo)) return std::numeric_limits<T>::min();
+        if (v >= hi) return std::numeric_limits<T>::max();
+        return static_cast<T>(v >= 0.0 ? v + 0.5 : v - 0.5);
+    }
 }
 
 // int → [0, 255] aralığına kırpılmış bayt.

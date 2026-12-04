@@ -11,6 +11,9 @@ add_executable(imglib_tests
     test_smoke.cpp
     test_image.cpp
     test_io.cpp
+    test_point.cpp
+    test_geometry.cpp
+    test_filter.cpp
 )
 target_link_libraries(imglib_tests PRIVATE imglib GTest::gtest_main imagelab_warnings)
 
@@ -24,3 +27,7 @@ add_test(NAME cli.unknown_option COMMAND imglib-cli --bilinmeyen)
 set_tests_properties(cli.unknown_option PROPERTIES WILL_FAIL TRUE)
 add_test(NAME cli.missing_input COMMAND imglib-cli olmayan_dosya.png -o cikti.png)
 set_tests_properties(cli.missing_input PROPERTIES WILL_FAIL TRUE)
+add_test(NAME cli.list COMMAND imglib-cli --list)
+set_tests_properties(cli.list PROPERTIES PASS_REGULAR_EXPRESSION "brightness_contrast")
+add_test(NAME cli.unknown_filter COMMAND imglib-cli girdi.png -f bilinmeyen_filtre -o cikti.png)
+set_tests_properties(cli.unknown_filter PROPERTIES WILL_FAIL TRUE)

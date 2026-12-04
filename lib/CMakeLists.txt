@@ -4,8 +4,16 @@ add_library(imglib STATIC
     src/io/pnm.cpp
     src/io/bmp.cpp
     src/io/stb.cpp
+    src/ops/point.cpp
+    src/ops/geometry.cpp
+    src/Filter.cpp
+    src/FilterRegistry.cpp
+    src/Pipeline.cpp
+    src/builtin_filters.cpp
 )
 add_library(imglib::imglib ALIAS imglib)
+
+find_package(Threads REQUIRED)
 
 target_include_directories(imglib
     PUBLIC  ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -14,4 +22,6 @@ target_include_directories(imglib
 target_include_directories(imglib SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/stb)
 target_compile_features(imglib PUBLIC cxx_std_20)
 target_compile_definitions(imglib PRIVATE IMGLIB_VERSION="${PROJECT_VERSION}")
-target_link_libraries(imglib PRIVATE imagelab_warnings)
+target_link_libraries(imglib
+    PUBLIC  Threads::Threads
+    PRIVATE imagelab_warnings)

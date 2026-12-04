@@ -383,11 +383,13 @@ QImage toQImage(const imglib::Image& img) {
 ## 8. Komut satırı aracı
 
 ```text
-imglib-cli foto.jpg -o sonuc.png -f grayscale -f gaussian:sigma=2 -f sobel
+imglib-cli foto.jpg -o sonuc.png -f grayscale -f "gaussian sigma=2" -f sobel
 imglib-cli --list                                      # filtreler + parametreleri
-imglib-cli foto.jpg --bench                            # her filtrenin süresi (ms)
-imglib-cli foto.jpg -o sonuc.png --recipe zincir.txt   # GUI'den kaydedilen zincir (bonus)
+imglib-cli foto.jpg -o sonuc.png --recipe zincir.txt   # tarif dosyası (GUI'den de kaydedilebilir)
+imglib-cli foto.jpg --bench                            # her filtrenin süresi (ms) — Faz 6
 ```
+
+Adım sözdizimi: `<filtre> anahtar=değer ...` (boşluksuz `=`, ondalık ayırıcı nokta). Zincir çalışırken her adımın süresi zaten yazdırılır.
 
 Filtre adları `Filter::id()`'den gelir: CLI ve GUI aynı registry'yi kullanır, iş iki kez yazılmaz.
 
@@ -412,7 +414,7 @@ Filtre adları `Filter::id()`'den gelir: CLI ve GUI aynı registry'yi kullanır,
 |---|---|---|---|
 | **0** ✅ | Kurulum (§2) · klasör adını düzelt · `git init` · CMake iskeleti (lib + cli + gui + tests) | VS Code'dan derleniyor, boş Qt penceresi açılıyor, boş test geçiyor | 1 gün |
 | **1** ✅ | `BasicImage<T>` · PPM/PGM/BMP okuma-yazma · stb ile PNG/JPG | `imglib-cli a.jpg -o b.png` çalışıyor, roundtrip testleri yeşil | 2–3 gün |
-| **2** | Nokta işlemleri · geometri · LUT · `Filter` / `FilterRegistry` / `Pipeline` (kütüphane tarafı) · CLI `-f` / `--list` / `--recipe` | Hepsi CLI'dan çalışıyor, testli | 2–3 gün |
+| **2** ✅ | Nokta işlemleri · geometri · LUT · `Filter` / `FilterRegistry` / `Pipeline` (kütüphane tarafı) · CLI `-f` / `--list` / `--recipe` | Hepsi CLI'dan çalışıyor, testli | 2–3 gün |
 | **3** | GUI: aç, filtre ağacı, otomatik parametre paneli, önce/sonra, kaydet | **İlk demo edilebilir sürüm** | 3–4 gün |
 | **4** | Konvolüsyon + `BorderMode` · box/Gauss · keskinleştirme · median · Sobel · histogram + eşitleme | Yeni filtreler GUI'de kendiliğinden görünüyor | 3–5 gün |
 | **5** | Geri/ileri al + adım listesi · arka plan işleme · süre ölçümü · histogram widget · sürükle-bırak | Akıcı, cilalı uygulama | 2–3 gün |

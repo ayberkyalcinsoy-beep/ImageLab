@@ -1,10 +1,13 @@
 // imglib-cli — ImageLab komut satırı aracı.
 //
-//   imglib-cli <girdi> -o <çıktı> [-q <1-100>]   biçim dönüştür
-//   imglib-cli --info <girdi>                    görüntü bilgisi
+//   imglib-cli <girdi> -o <çıktı> [-f "<adım>"]... [--recipe <dosya>]... [-q <1-100>]
+//   imglib-cli --list                filtreler ve parametreleri
+//   imglib-cli --info <girdi>        görüntü bilgisi
 //   imglib-cli --version | --help
 //
-// Çıkış kodları: 0 başarılı, 1 çalışma hatası (dosya, biçim), 2 kullanım hatası.
+// Çıkış kodları: 0 başarılı, 1 çalışma hatası (dosya, biçim, filtre), 2 kullanım hatası.
+#include <imglib/FilterRegistry.hpp>
+#include <imglib/Pipeline.hpp>
 #include <imglib/io.hpp>
 #include <imglib/version.hpp>
 
@@ -14,6 +17,8 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -67,9 +72,15 @@ void printUsage(std::FILE* out) {
     std::fprintf(out, "ImageLab komut satırı aracı (imglib %s)\n\n", imglib::version());
     std::fprintf(out,
                  "Kullanım:\n"
-                 "  imglib-cli <girdi> -o <çıktı> [-q <1-100>]   biçim dönüştür (-q: JPEG kalitesi, varsayılan 92)\n"
+                 "  imglib-cli <girdi> -o <çıktı> [seçenekler]   görüntüyü işle ve / veya dönüştür\n"
+                 "  imglib-cli --list                            filtreleri ve parametrelerini listele\n"
                  "  imglib-cli --info <girdi>                    boyut, kanal ve dosya bilgisi\n"
                  "  imglib-cli --version | --help\n\n"
+                 "Seçenekler:\n"
+                 "  -f, --filter \"<adım>\"   filtre adımı ekle; birden çok kez verilebilir, sırayla uygulanır\n"
+                 "                          örnek: -f \"brightness_contrast brightness=20 contrast=1.2\"\n"
+                 "  --recipe <dosya>        tarif dosyasındaki adımları ekle (her satır bir adım, '#' yorum)\n"
+                 "  -q, --quality <1-100>   JPEG kalitesi (varsayılan 92)\n\n"
                  "Biçimler: .png .jpg .jpeg .bmp .ppm .pgm .pnm (çıktı biçimi uzantıdan seçilir)\n");
 }
 
@@ -82,13 +93,19 @@ int parseInt(std::string_view text, const std::string& option) {
     return value;
 }
 
-enum class Mode { Help, Version, Info, Convert };
+enum class Mode { Help, Version, List, Info, Convert };
+
+struct StepSource {
+    bool fromFile;    // true: --recipe dosyası, false: -f adımı
+    std::string text; // adım metni ya da dosya yolu (UTF-8)
+};
 
 struct Options {
     Mode mode = Mode::Convert;
     std::string input;
     std::string output;
     int quality = 92;
+    std::vector<StepSource> steps; // verildikleri sırayla
 };
 
 Options parseArguments(const std::vector<std::string>& args) {
@@ -100,12 +117,8 @@ Options parseArguments(const std::vector<std::string>& args) {
             if (i + 1 >= args.size()) throw UsageError(arg + " bir değer bekliyor");
             return args[++i];
         };
-        if (arg == "-h" || arg == "--help") {
-            opt.mode = Mode::Help;
-            return opt;
-        }
-        if (arg == "--version") {
-            opt.mode = Mode::Version;
+        if (arg == "-h" || arg == "--help" || arg == "--version" || arg == "--list") {
+            opt.mode = arg == "--version" ? Mode::Version : arg == "--list" ? Mode::List : Mode::Help;
             return opt;
         }
         if (arg == "--info") {
@@ -113,6 +126,10 @@ Options parseArguments(const std::vector<std::string>& args) {
             opt.input = value();
         } else if (arg == "-o" || arg == "--output") {
             opt.output = value();
+        } else if (arg == "-f" || arg == "--filter") {
+            opt.steps.push_back(StepSource{false, value()});
+        } else if (arg == "--recipe") {
+            opt.steps.push_back(StepSource{true, value()});
         } else if (arg == "-q" || arg == "--quality") {
             opt.quality = parseInt(value(), arg);
             if (opt.quality < 1 || opt.quality > 100) throw UsageError("-q 1 ile 100 arasında olmalı");
@@ -155,6 +172,43 @@ const char* channelName(int channels) {
     }
 }
 
+std::string describeParam(const imglib::ParamSpec& s) {
+    using imglib::formatNumber;
+    std::string text;
+    switch (s.kind) {
+    case imglib::ParamKind::Real:
+        text = "sayı " + formatNumber(s.min) + " … " + formatNumber(s.max);
+        break;
+    case imglib::ParamKind::Int:
+        text = "tam sayı " + formatNumber(s.min) + " … " + formatNumber(s.max);
+        break;
+    case imglib::ParamKind::Bool:
+        text = "0 / 1";
+        break;
+    case imglib::ParamKind::Choice:
+        for (std::size_t i = 0; i < s.choices.size(); ++i)
+            text += (i == 0 ? "" : ", ") + std::to_string(i) + " = " + s.choices[i];
+        break;
+    }
+    return text + "  (varsayılan " + formatNumber(s.def) + ")  " + s.label;
+}
+
+int runList() {
+    const imglib::FilterRegistry& registry = imglib::FilterRegistry::instance();
+    std::printf("Filtreler (%llu)\n", static_cast<unsigned long long>(registry.size()));
+    for (const std::string& category : registry.categories()) {
+        std::printf("\n%s\n", category.c_str());
+        for (const imglib::Filter* f : registry.list()) {
+            if (f->category() != category) continue;
+            std::printf("  %-22s %s\n", f->id().c_str(), f->name().c_str());
+            for (const imglib::ParamSpec& s : f->params())
+                std::printf("      %-12s %s\n", s.key.c_str(), describeParam(s).c_str());
+        }
+    }
+    std::printf("\nÖrnek: imglib-cli foto.jpg -f \"gamma gamma=1.8\" -f grayscale -o sonuc.png\n");
+    return 0;
+}
+
 int runInfo(const Options& opt) {
     const fs::path file = imglib::pathFromUtf8(opt.input);
     const auto start = Clock::now();
@@ -167,33 +221,63 @@ int runInfo(const Options& opt) {
     std::printf("boyut    : %d × %d piksel\n", img.width(), img.height());
     std::printf("kanal    : %d (%s)\n", img.channels(), channelName(img.channels()));
 
-    // Kanal başına ortalama parlaklık
+    // Kanal başına ortalama değer
     std::vector<double> sum(static_cast<std::size_t>(img.channels()), 0.0);
     for (int y = 0; y < img.height(); ++y) {
         const std::uint8_t* row = img.row(y);
         for (std::size_t i = 0; i < img.rowSize(); ++i) sum[i % sum.size()] += row[i];
     }
     std::printf("ortalama :");
-    for (double s : sum) std::printf(" %.1f", s / static_cast<double>(img.pixelCount()));
+    for (const double s : sum) std::printf(" %.1f", s / static_cast<double>(img.pixelCount()));
     std::printf("\nokuma    : %.1f ms\n", readMs);
     return 0;
 }
 
+std::string readTextFile(const std::string& utf8Path) {
+    std::ifstream in(imglib::pathFromUtf8(utf8Path), std::ios::binary);
+    if (!in) throw std::runtime_error("tarif dosyası açılamadı: " + utf8Path);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+// -f ve --recipe kaynaklarından zinciri kurar. Hatalar, görüntü okunmadan önce yakalanır.
+imglib::Pipeline buildPipeline(const std::vector<StepSource>& sources) {
+    imglib::Pipeline pipeline;
+    for (const StepSource& source : sources) {
+        try {
+            if (source.fromFile)
+                pipeline.append(imglib::Pipeline::parse(readTextFile(source.text)));
+            else
+                pipeline.addStep(source.text);
+        } catch (const std::invalid_argument& e) {
+            throw std::runtime_error((source.fromFile ? source.text + ", " : "-f \"" + source.text + "\": ") + e.what());
+        }
+    }
+    return pipeline;
+}
+
 int runConvert(const Options& opt) {
+    imglib::registerBuiltinFilters();
+    const imglib::Pipeline pipeline = buildPipeline(opt.steps);
     const fs::path in = imglib::pathFromUtf8(opt.input);
     const fs::path out = imglib::pathFromUtf8(opt.output);
     (void)imglib::formatFromExtension(out); // desteklenmeyen uzantıda dosyayı okumadan dur
 
     auto start = Clock::now();
     const imglib::Image img = imglib::load(in);
-    const double readMs = millisecondsSince(start);
+    std::printf("%s  %d×%d, %d kanal  (okuma %.1f ms)\n", opt.input.c_str(), img.width(), img.height(), img.channels(),
+                millisecondsSince(start));
+
+    const imglib::PipelineResult result = pipeline.run(img);
+    for (std::size_t i = 0; i < result.steps.size(); ++i) {
+        const imglib::StepReport& step = result.steps[i];
+        std::printf("  %llu. %-44s %8.1f ms%s%s\n", static_cast<unsigned long long>(i + 1), step.step.c_str(),
+                    step.milliseconds, step.message.empty() ? "" : "  — ", step.message.c_str());
+    }
 
     start = Clock::now();
-    imglib::save(img, out, opt.quality);
-    const double writeMs = millisecondsSince(start);
-
-    std::printf("%s → %s  (%d×%d, %d kanal)  okuma %.1f ms, yazma %.1f ms\n", opt.input.c_str(), opt.output.c_str(),
-                img.width(), img.height(), img.channels(), readMs, writeMs);
+    imglib::save(result.image, out, opt.quality);
+    std::printf("→ %s  %d×%d, %d kanal  (yazma %.1f ms)\n", opt.output.c_str(), result.image.width(),
+                result.image.height(), result.image.channels(), millisecondsSince(start));
     return 0;
 }
 
@@ -212,6 +296,9 @@ int main(int argc, char** argv) {
         case Mode::Version:
             std::printf("imglib %s\n", imglib::version());
             return 0;
+        case Mode::List:
+            imglib::registerBuiltinFilters();
+            return runList();
         case Mode::Info:
             return runInfo(opt);
         case Mode::Convert:
