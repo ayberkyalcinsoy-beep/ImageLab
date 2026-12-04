@@ -1,0 +1,466 @@
+# ImageLab — Proje Planı
+
+C++ ile sıfırdan yazılmış görüntü işleme kütüphanesi **imglib** + onu kullanan küçük masaüstü uygulaması **ImageLab**.
+Akış: kullanıcı resmi açar → filtre ve parametre seçer → kütüphane işler → sonuç ekranda, istenirse kaydedilir.
+
+> **Altın kural:** Görüntü işleme kodunun tamamı bizim. Qt yalnızca pencere, buton ve resmi ekranda göstermek için.
+> OpenCV yok; `QImage::scaled()`, `QImage::convertToFormat(Grayscale8)` gibi Qt'nin hazır işleme fonksiyonları da yok — yoksa kütüphanenin anlamı kalmaz.
+
+---
+
+## 0. Final ürün ne yapar? (girdi → çıktı)
+
+**Girdi:** bir resim dosyası (JPG / PNG / BMP) + seçilen işlem + parametre (ör. bulanıklık şiddeti σ).
+**Çıktı:** işlenmiş yeni resim — ekranda orijinalin yanında gösterilir, istenirse dosyaya kaydedilir. Bazı işlemler ek bilgi de verir: nesne sayısı, eşik değeri, histogram, işlem süresi.
+
+| Girdi | İşlem | Çıktı | Gerçek hayatta |
+|---|---|---|---|
+| Renkli fotoğraf | Gri ton, sepya, negatif | Siyah-beyaz / eski fotoğraf / negatif görünüm | Fotoğraf filtreleri |
+| Fotoğraf | Gauss bulanıklaştırma | Yumuşatılmış fotoğraf | Yüz / plaka gizleme, arka plan bulanıklığı |
+| Fotoğraf | Keskinleştirme | Detayları belirginleşmiş fotoğraf | Hafif bulanık çekimi kurtarma |
+| Fotoğraf | Sobel / Canny | Siyah zeminde beyaz kenar çizgileri | Şerit takibi, nesne tanımanın ilk adımı |
+| Karanlık / soluk fotoğraf | Histogram eşitleme | Detayları görünür hale gelmiş fotoğraf | Röntgen, gece kamerası iyileştirme |
+| Gölgeli belge fotoğrafı | Otsu eşik | Temiz siyah-beyaz "taranmış" sayfa | Telefon belge tarayıcıları |
+| Karıncalı (gürültülü) fotoğraf | Median | Temizlenmiş fotoğraf | Eski fotoğraf onarma |
+| Masadaki paralar / hücreler | Eşik + bağlı bileşen | Her nesne ayrı renkte + **"7 nesne bulundu"** | Ürün / hücre sayma |
+| Büyük fotoğraf | Boyutlandır, kırp, döndür | Yeni boyutlu resim | Küçük resim (thumbnail) üretme |
+
+**Demoda öne çıkacak hazır zincirler** (tek tık, `Pipeline` ile — projeye "gerçekten işe yarıyor" hissi verir):
+- **Belge tarama:** gri → hafif Gauss → Otsu eşik → temiz siyah-beyaz sayfa
+- **Nesne sayma:** gri → Otsu eşik → bağlı bileşen etiketleme → renkli etiketler + "N nesne bulundu"
+
+Bu yüzden Faz 6'da ilk yapılacaklar Otsu ve bağlı bileşen etiketleme.
+
+## 1. Kapsam
+
+| Parça | Ne | Neden |
+|---|---|---|
+| `imglib` | Statik kütüphane: görüntü sınıfı, dosya okuma/yazma, algoritmalar, filtre API'si | Projenin kalbi; GUI'den tamamen bağımsız |
+| `ImageLab` | Qt 6 masaüstü uygulaması | İstenen final ürün |
+| `imglib-cli` | Komut satırı aracı | Kütüphanenin GUI'siz çalıştığını kanıtlar; GUI hazır olmadan algoritmaları denemeyi sağlar |
+| `tests` | Birim testleri (GoogleTest) | Doğruluk + mühendislik puanı |
+
+## 2. Teknoloji kararları
+
+| Konu | Seçim | Gerekçe |
+|---|---|---|
+| Dil | **C++20** | `std::jthread`, `std::numbers::pi`, concepts |
+| Derleme sistemi | **CMake** | IDE bağımsız: VS Code, Visual Studio, Qt Creator hepsi açar |
+| Derleyici | **GCC** (MSYS2 UCRT64) | Tek kurulumla derleyici + CMake + Ninja + Qt 6 gelir; Qt hesabı ve VS Installer gerekmez |
+| GUI | **Qt 6 Widgets** (MSYS2 paketi `qt6-base`) | Menü, dosya diyaloğu, slider, yerleşim hazır; yaygın standart |
+| IDE | **VS Code** + *C/C++* ve *CMake Tools* eklentileri | Zaten kurulu; derle / çalıştır / hata ayıkla tek tık |
+| PNG/JPG | **stb_image / stb_image_write** | Tek başlık dosyası, kamu malı. Codec yazmak dersin konusu değil |
+| BMP / PPM / PGM | **Kendimiz yazarız** | Binary I/O ve başlık ayrıştırma — C++ becerisi gösterir |
+| Test | **GoogleTest** | CMake `FetchContent` ile kendisi iner, kurulum yok |
+
+> **GUI alternatifi:** Qt istemezsen Dear ImGui + GLFW (CMake ile otomatik iner). Daha "geliştirici aracı" gibi görünür, dosya diyaloğu için ek kütüphane gerekir. Bu plan Qt üzerine kurulu; mimari ikisinde de aynı.
+
+### Ortam ve kısıtlar (4 Aralık 2026)
+
+- **Hoca kısıtı:** yok ("C++ ile ilgili proje yapın") → dış kütüphane, C++ sürümü ve IDE serbest.
+- **Var:** VS Code (eklentisiz), Git, winget, ~60 GB boş disk. Visual Studio Community 2026 da var ama C++ iş yükü kurulu değil; kullanılmayacak.
+- **Yok:** C++ derleyici, CMake, Qt.
+- **Faz 0'da kuruldu:** MSYS2 UCRT64 → GCC 16.2.0, CMake 4.5.1, Ninja 1.13.2, Qt 6 (`qt6-base`); VS Code eklentileri; `C:\msys64\ucrt64\bin` kullanıcı PATH'inde.
+- **Not:** VS Code yalnızca editör, derleyici içermez. Derleyici ve kütüphaneler MSYS2'den gelir.
+
+**Kurulum** (yaklaşık 0,5–1 GB indirme, 2–3 GB disk):
+1. `winget install --id MSYS2.MSYS2 -e` → `C:\msys64`
+2. MSYS2 UCRT64 içinde: `pacman -S --needed mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-qt6-base`
+3. VS Code eklentileri: `ms-vscode.cpptools`, `ms-vscode.cmake-tools`
+4. `C:\msys64\ucrt64\bin` → kullanıcı PATH'i (exe'nin Qt DLL'lerini bulması için)
+
+## 3. Mimari
+
+```text
+   ImageLab (Qt 6 GUI)            imglib-cli
+   pencere, slider, gösterim      argv -> Pipeline
+             │                          │
+             └────────────┬─────────────┘
+                          ▼  yalnızca imglib API'si
+ ┌────────────────────────────────────────────────────────┐
+ │ imglib  (statik kütüphane, Qt/GUI bağımlılığı YOK)     │
+ │                                                        │
+ │  core : BasicImage<T>, Kernel, BorderMode              │
+ │  io   : load/save -> PPM, BMP (bizim), PNG, JPG (stb)  │
+ │  ops  : nokta, geometri, filtre, kenar, morfoloji      │
+ │  api  : Filter, FilterRegistry, Pipeline               │
+ └────────────────────────────────────────────────────────┘
+                          ▲
+                 tests (GoogleTest)
+```
+
+**Bağımlılık kuralları**
+1. `imglib` hiçbir Qt/GUI başlığı içermez (`QImage`, `QString` yasak).
+2. GUI işleme yapmaz; yalnızca `imglib` çağırır, sonucu gösterir.
+3. Yeni filtre = 1 sınıf + 1 kayıt satırı. GUI kodu değişmez (açık/kapalı prensibi).
+
+## 4. Klasör yapısı
+
+```text
+ImageLab/
+├─ CMakeLists.txt
+├─ CMakePresets.json              debug / release (MSYS2 UCRT64 + Ninja)
+├─ README.md
+├─ PLAN.md
+├─ lib/                           → imglib (statik kütüphane)
+│  ├─ CMakeLists.txt
+│  ├─ include/imglib/             → dışa açık başlıklar
+│  │  ├─ Image.hpp                BasicImage<T>, Image, ImageF, BorderMode
+│  │  ├─ Kernel.hpp
+│  │  ├─ io.hpp                   load / save
+│  │  ├─ ops/point.hpp            gri, negatif, parlaklık, gamma, eşik
+│  │  ├─ ops/geometry.hpp         çevir, döndür, kırp, yeniden boyutlandır
+│  │  ├─ ops/filter.hpp           konvolüsyon, Gauss, median, keskinleştirme
+│  │  ├─ ops/edge.hpp             Sobel, Laplacian, Canny
+│  │  ├─ ops/morph.hpp            erozyon, genişleme
+│  │  ├─ ops/histogram.hpp        histogram, eşitleme, Otsu
+│  │  ├─ Filter.hpp               Filter, ParamSpec, Params
+│  │  ├─ FilterRegistry.hpp
+│  │  └─ Pipeline.hpp
+│  └─ src/                        → .cpp dosyaları (aynı düzen) + builtin_filters.cpp
+├─ third_party/stb/               stb_image.h, stb_image_write.h
+├─ apps/
+│  ├─ cli/main.cpp                → imglib-cli.exe
+│  └─ gui/                        → ImageLab.exe
+│     ├─ main.cpp
+│     ├─ MainWindow.hpp/.cpp
+│     ├─ ParamPanel.hpp/.cpp      ParamSpec → slider + spinbox
+│     ├─ ImageView.hpp/.cpp       zoom/kaydırmalı gösterim
+│     ├─ HistogramWidget.hpp/.cpp
+│     └─ QtBridge.hpp/.cpp        imglib::Image → QImage (tek temas noktası)
+├─ tests/                         → GoogleTest
+└─ samples/                       → deneme görselleri
+```
+
+**Kök `CMakeLists.txt` taslağı**
+
+```cmake
+cmake_minimum_required(VERSION 3.25)
+project(ImageLab LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+    add_compile_options(/utf-8 /W4)   # biri VS ile derlerse: Türkçe karakterler için şart (bkz. §12)
+else()
+    add_compile_options(-Wall -Wextra)
+endif()
+
+add_subdirectory(lib)        # imglib (statik)
+add_subdirectory(apps/cli)   # imglib-cli
+add_subdirectory(apps/gui)   # ImageLab: find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent)
+
+enable_testing()
+add_subdirectory(tests)      # GoogleTest, FetchContent ile
+```
+
+## 5. Çekirdek tasarım
+
+### 5.1 Görüntü sınıfı
+
+```cpp
+namespace imglib {
+
+template <class T>
+class BasicImage {
+public:
+    BasicImage() = default;
+    BasicImage(int width, int height, int channels, T fill = T{}); // geçersiz boyut → std::invalid_argument
+
+    int  width() const noexcept;
+    int  height() const noexcept;
+    int  channels() const noexcept;             // 1 = gri, 3 = RGB, 4 = RGBA
+    bool empty() const noexcept;
+
+    T&       at(int x, int y, int c = 0);       // Debug'da sınır kontrolü
+    const T& at(int x, int y, int c = 0) const;
+    T*       row(int y) noexcept;               // sıcak döngüler için hızlı erişim
+    const T* row(int y) const noexcept;
+
+private:
+    int w_ = 0, h_ = 0, ch_ = 0;
+    std::vector<T> px_;                         // RGBRGB… satır satır
+};
+
+using Image  = BasicImage<std::uint8_t>;        // dış API
+using ImageF = BasicImage<float>;               // ara hesap
+
+enum class BorderMode { Clamp, Reflect, Zero }; // resim dışına taşan komşu piksel nasıl okunur
+
+} // namespace imglib
+```
+
+- Pikseller tek `std::vector` içinde, satır satır, kanallar yan yana.
+- Kopyalama/taşıma `std::vector`'den bedava gelir (Rule of Zero); fonksiyondan resim döndürmek ucuz (move).
+- `ImageF` ara hesaplar için: konvolüsyon ve gradyanı `float`'ta yap, en sonda `uint8`'e kırp.
+
+### 5.2 Dosya okuma / yazma
+
+```cpp
+namespace imglib {
+
+struct IOError : std::runtime_error { using std::runtime_error::runtime_error; };
+
+Image load(const std::filesystem::path& file);                   // formatı uzantıdan seçer
+void  save(const Image& img, const std::filesystem::path& file);  // hata → IOError
+
+} // namespace imglib
+```
+
+- `.ppm/.pgm` (P5/P6) ve `.bmp` (24-bit, sıkıştırmasız): **elle**.
+- `.png/.jpg`: stb. Dosyayı `std::ifstream` ile belleğe oku → `stbi_load_from_memory` (Türkçe karakterli yollar için şart, bkz. §12).
+- MVP: 1 (gri) ve 3 (RGB) kanal. RGBA gelirse RGB'ye çevir; alfa desteği sonra.
+
+### 5.3 Algoritmalar = saf fonksiyonlar
+
+```cpp
+namespace imglib::ops {
+
+Image grayscale(const Image& src);
+Image brightnessContrast(const Image& src, int brightness, double contrast);
+Image resize(const Image& src, int newW, int newH, Interp interp = Interp::Bilinear);
+Image convolve(const Image& src, const Kernel& k, BorderMode border = BorderMode::Clamp);
+Image gaussianBlur(const Image& src, double sigma, BorderMode border = BorderMode::Clamp);
+Image sobel(const Image& src);
+// ...
+
+} // namespace imglib::ops
+```
+
+Girdiyi değiştirmez, yeni resim döndürür → test etmesi ve zincirlemesi kolay.
+
+### 5.4 Filtre API'si — GUI'yi otomatikleştiren kısım
+
+```cpp
+namespace imglib {
+
+struct ParamSpec {                  // GUI bu tanımdan slider üretir
+    std::string key;                // "sigma"
+    std::string label;              // "Sigma (σ)"
+    double min, max, def, step;
+};
+using Params = std::map<std::string, double>;
+
+class Filter {                      // Strategy deseni
+public:
+    virtual ~Filter() = default;
+    virtual std::string id() const = 0;         // "gaussian"              → CLI, tarif dosyası
+    virtual std::string name() const = 0;       // "Gauss Bulanıklaştırma" → GUI
+    virtual std::string category() const = 0;   // "Bulanıklaştırma"       → GUI ağacı
+    virtual std::vector<ParamSpec> params() const { return {}; }
+    virtual Image apply(const Image& src, const Params& p) const = 0;
+};
+
+class GaussianBlur final : public Filter {
+public:
+    std::string id() const override       { return "gaussian"; }
+    std::string name() const override     { return "Gauss Bulanıklaştırma"; }
+    std::string category() const override { return "Bulanıklaştırma"; }
+    std::vector<ParamSpec> params() const override {
+        return {{"sigma", "Sigma (σ)", 0.1, 10.0, 1.5, 0.1}};
+    }
+    Image apply(const Image& src, const Params& p) const override {
+        return ops::gaussianBlur(src, p.at("sigma"));
+    }
+};
+
+class FilterRegistry {              // Factory + Registry
+public:
+    using Factory = std::function<std::unique_ptr<Filter>()>;
+    static FilterRegistry& instance();
+    void add(Factory make);
+    std::vector<const Filter*> list() const;                     // GUI ağacı, CLI --list
+    std::unique_ptr<Filter> create(const std::string& id) const; // CLI, tarif dosyası
+};
+
+void registerBuiltinFilters();      // main()'de bir kez çağrılır (bkz. §12)
+
+class Pipeline {                    // Composite: filtre zinciri
+public:
+    void add(std::unique_ptr<Filter> f, Params p);
+    Image run(const Image& src) const;
+private:
+    std::vector<std::pair<std::unique_ptr<Filter>, Params>> steps_;
+};
+
+} // namespace imglib
+```
+
+**Nasıl işler:** GUI açılışta `FilterRegistry::list()` ile filtreleri kategoriye göre ağaca dizer. Seçilen filtrenin `params()` listesinden her parametre için slider + spinbox üretir. Değer değişince `apply()` çağırır. Yeni filtre eklemek için GUI'ye hiç dokunulmaz.
+
+## 6. Algoritmalar (öncelik sırasıyla)
+
+### MVP — olmazsa olmaz
+
+| Kategori | İşlem | Uygulama notu |
+|---|---|---|
+| Nokta | Gri tonlama | `0.299·R + 0.587·G + 0.114·B` |
+| Nokta | Negatif | `255 − p` |
+| Nokta | Parlaklık / kontrast | `clamp(α·p + β)` |
+| Nokta | Gamma düzeltme | 256 elemanlık tablo (LUT, `std::array`) → çok hızlı |
+| Nokta | Eşikleme | sabit eşik → siyah/beyaz |
+| Geometri | Yatay/dikey çevir, 90° döndür, kırp | indeks dönüşümü |
+| Geometri | Yeniden boyutlandır | en yakın komşu + bilinear |
+| Komşuluk | Genel konvolüsyon | `Kernel` + `BorderMode` |
+| Komşuluk | Box blur, Gauss blur | Gauss **ayrılabilir**: yatay + dikey 1D geçiş |
+| Komşuluk | Keskinleştirme | 3×3 çekirdek veya unsharp mask |
+| Komşuluk | Median filtre | komşuluk + `std::nth_element`; tuz-biber gürültüsünü siler |
+| Kenar | Sobel | `Gx`, `Gy` → `√(Gx² + Gy²)`, 0–255'e ölçekle |
+| Histogram | Hesaplama + eşitleme | birikimli dağılım (CDF) ile yeniden eşleme |
+
+### İyi olur
+
+| İşlem | Not |
+|---|---|
+| Otsu otomatik eşik | histogramda sınıflar arası varyansı maksimize et |
+| Laplacian, Prewitt | yeni çekirdek, aynı konvolüsyon kodu |
+| Morfoloji: erozyon, genişleme, açma, kapama | komşulukta min / max |
+| RGB ↔ HSV | ton kaydırma, doygunluk |
+| Sepya, emboss, piksel mozaik, vinyet | demo için etkileyici, yazması kolay |
+| Gürültü ekleme (tuz-biber, Gauss) | median / Gauss ile temizleme demosu |
+| Otomatik kontrast (histogram germe) | min–max normalizasyon |
+
+### Bonus — yüksek not
+
+| İşlem | Not |
+|---|---|
+| **Canny** kenar dedektörü | Gauss → Sobel (büyüklük + yön) → maksimum olmayanı bastır → çift eşik → histerezis |
+| Floyd–Steinberg dithering | hata yayma |
+| Bağlı bileşen etiketleme | BFS / union-find; nesne sayma |
+| Hough doğru dönüşümü | (ρ, θ) birikim dizisi |
+| Bilateral filtre | kenarı koruyan yumuşatma |
+| Keyfi açıyla döndürme | ters eşleme + bilinear |
+| Çok çekirdekli işleme | satırları `std::jthread`'lere böl; tek / çok iş parçacığı hız tablosu |
+| Integral image | O(1) box blur; büyük çekirdekte dramatik hızlanma |
+
+## 7. GUI tasarımı
+
+```text
+┌────────────────────────────────────────────────────────────────┐
+│ Dosya   Düzen   Görünüm   Yardım                               │
+│ [Aç] [Kaydet] [Geri al] [İleri al]                             │
+├──────────────┬────────────────────────┬────────────────────────┤
+│ FİLTRELER    │  Orijinal              │  Sonuç                 │
+│ v Nokta      │                        │                        │
+│   Gri ton    │                        │                        │
+│   Negatif    │       [ resim ]        │       [ resim ]        │
+│   Gamma      │                        │                        │
+│ v Bulanık    │                        │                        │
+│ > Gaussian   ├────────────────────────┴────────────────────────┤
+│   Median     │ Sigma  [=====|---------]  2.0                   │
+│ v Kenar      │ [x] Canlı önizleme       [ Uygula ]             │
+│   Sobel      │ Histogram: (QPainter ile çubuk grafik)          │
+├──────────────┴─────────────────────────────────────────────────┤
+│ 1920x1080 RGB  |  Gaussian Blur: 14 ms  |  Adım 3/3            │
+└────────────────────────────────────────────────────────────────┘
+```
+
+**Özellikler (öncelik sırası)**
+1. Aç / Kaydet (`QFileDialog`) — okuma ve yazma `imglib::load/save` ile.
+2. Sol panel: filtre ağacı, `FilterRegistry`'den otomatik.
+3. Parametre paneli, `ParamSpec`'ten otomatik slider + spinbox.
+4. Önce / sonra yan yana; canlı önizleme (slider bırakılınca veya kısa gecikmeyle).
+5. **Uygula** → sonuç "güncel resim" olur → filtreler zincirlenir.
+6. Geri al / ileri al + uygulanan adımlar listesi (resim yığını, sınırlı).
+7. Durum çubuğu: boyut, kanal, işlem süresi (`std::chrono`).
+8. Arka planda işleme (`QtConcurrent::run` + `QFutureWatcher`) → büyük resimde pencere donmaz.
+9. Histogram widget'ı (`QPainter`), sürükle-bırak, zoom.
+
+**Qt ↔ imglib köprüsü** (tek dosyada, `QtBridge.cpp`):
+
+```cpp
+QImage toQImage(const imglib::Image& img) {
+    const auto fmt = img.channels() == 1 ? QImage::Format_Grayscale8
+                   : img.channels() == 3 ? QImage::Format_RGB888
+                                         : QImage::Format_RGBA8888;
+    return QImage(img.row(0), img.width(), img.height(),
+                  img.width() * img.channels(), fmt).copy();  // .copy(): derin kopya, ömür sorunu yok
+}
+
+// Dosya yolu: imglib::load(std::filesystem::path(qtPath.toStdWString()));  → Türkçe karakterli yollar çalışır
+```
+
+## 8. Komut satırı aracı
+
+```text
+imglib-cli foto.jpg -o sonuc.png -f grayscale -f gaussian:sigma=2 -f sobel
+imglib-cli --list                                      # filtreler + parametreleri
+imglib-cli foto.jpg --bench                            # her filtrenin süresi (ms)
+imglib-cli foto.jpg -o sonuc.png --recipe zincir.txt   # GUI'den kaydedilen zincir (bonus)
+```
+
+Filtre adları `Filter::id()`'den gelir: CLI ve GUI aynı registry'yi kullanır, iş iki kez yazılmaz.
+
+## 9. Test planı
+
+Özellik tabanlı testler — beklenen çıktıyı elle hesaplamaya gerek yok:
+
+- `invert(invert(a)) == a`
+- `flipH(flipH(a)) == a`; 4 kez `rotate90` == `a`
+- Tek renk resme blur / median → resim değişmez
+- Düz resimde Sobel → her piksel 0
+- Gri resme `grayscale` → değişmez
+- PPM / BMP: kaydet → oku → bit bit aynı (tek **ve** çift genişlik → BMP satır dolgusu testi)
+- `resize` sonrası boyut doğru; 1×1 resim çökmez
+- Histogram toplamı == `w × h`
+- Elle hesaplanmış küçük örnek: 3×3 resim + bilinen çekirdek → beklenen değer
+- Hatalı girdi → exception: `sigma ≤ 0`, olmayan dosya, bozuk başlık
+
+## 10. Yol haritası
+
+| Faz | İş | Bitti sayılır | Tahmini |
+|---|---|---|---|
+| **0** ✅ | Kurulum (§2) · klasör adını düzelt · `git init` · CMake iskeleti (lib + cli + gui + tests) | VS Code'dan derleniyor, boş Qt penceresi açılıyor, boş test geçiyor | 1 gün |
+| **1** | `BasicImage<T>` · PPM/PGM/BMP okuma-yazma · stb ile PNG/JPG | `imglib-cli a.jpg -o b.png` çalışıyor, roundtrip testleri yeşil | 2–3 gün |
+| **2** | Nokta işlemleri · geometri · LUT · `Filter` / `FilterRegistry` / `Pipeline` (kütüphane tarafı) · CLI `-f` / `--list` / `--recipe` | Hepsi CLI'dan çalışıyor, testli | 2–3 gün |
+| **3** | GUI: aç, filtre ağacı, otomatik parametre paneli, önce/sonra, kaydet | **İlk demo edilebilir sürüm** | 3–4 gün |
+| **4** | Konvolüsyon + `BorderMode` · box/Gauss · keskinleştirme · median · Sobel · histogram + eşitleme | Yeni filtreler GUI'de kendiliğinden görünüyor | 3–5 gün |
+| **5** | Geri/ileri al + adım listesi · arka plan işleme · süre ölçümü · histogram widget · sürükle-bırak | Akıcı, cilalı uygulama | 2–3 gün |
+| **6** | Önce Otsu + bağlı bileşen → hazır zincirler (§0) · sonra diğer bonuslar (§6) | Belge tarama ve nesne sayma tek tıkla çalışıyor | esnek |
+| **7** | README · rapor · ekran görüntüleri · dağıtım scripti | Başka PC'de çalışan zip | 1–2 gün |
+
+Tahminler kabaca, günde 2–3 saat çalışmaya göre.
+
+**Kurallar**
+- GUI erken gelir (Faz 3): sonraki her filtre arayüzde kendiliğinden görünür, entegrasyon sorunu sona kalmaz.
+- Faz 3'ten sonra elde **her zaman** çalışan bir sürüm olur. Süre biterse bonus kesilir, demo bozulmaz.
+- Her çalışan adımda küçük bir commit.
+- Ekip projesiyse: bir kişi `imglib`, bir kişi GUI. Aradaki sözleşme `Filter` API'si (§5.4) — ona önce birlikte karar verin.
+
+## 11. Notu yükselten C++ konuları
+
+| C++ konusu | Projede nerede |
+|---|---|
+| Sınıf, kapsülleme, `const` doğruluğu | `BasicImage<T>` |
+| Kalıtım, sanal fonksiyon, `override` / `final` | `Filter` alt sınıfları |
+| Şablonlar (+ C++20 concept) | `BasicImage<T>`, `clampTo<T>()` |
+| RAII, Rule of Zero, move semantiği | `std::vector` tamponlu resim, `std::unique_ptr<Filter>` |
+| STL | `vector`, `array` (LUT), `map`, `<algorithm>` (`nth_element`, `transform`), `std::function`, lambda |
+| Hata yönetimi | `IOError : std::runtime_error`, `std::invalid_argument` |
+| Modern standart kütüphane | `std::filesystem`, `std::chrono`, `std::jthread` |
+| Tasarım desenleri | Strategy (`Filter`), Factory/Registry, Composite (`Pipeline`), Memento (geri al) |
+| Mühendislik | CMake, birim testi, katmanlı mimari, git geçmişi |
+
+## 12. Tuzaklar ve çözümleri
+
+| Tuzak | Çözüm |
+|---|---|
+| Klasör adı `ımage_lab` (Türkçe **ı**) | ✅ Klasör `ImageLab` oldu. ASCII dışı yol bazı derleme / deploy araçlarında sorun çıkarabilir |
+| Türkçe metinler (`"Bulanıklaştırma"`, `"σ"`) bozuk görünür | Kaynakları UTF-8 kaydet. GCC zaten UTF-8 okur; MSVC BOM'suz dosyayı sistem kod sayfasıyla (1254) okur → `/utf-8` bayrağı (CMake'te hazır) |
+| Qt yolunu `toStdString()` (UTF-8) ile `fopen` / `stbi_load`'a verirsen `fotoğraf.jpg` açılmaz | API `std::filesystem::path` alsın; `std::ifstream` ile oku → `stbi_load_from_memory`; Qt'de `QString::toStdWString()` |
+| `uint8_t` taşması (250 + 10 = 4) | Hesabı `int` / `float`'ta yap, sonra `std::clamp(v, 0, 255)` |
+| Konvolüsyonda kenar pikselleri dizi dışına taşar | `BorderMode` (clamp / reflect / zero) ile güvenli piksel okuma |
+| BMP: satırlar **alttan üste**, her satır 4 byte'a hizalı, renk sırası **BGR** | Başlığı alan alan oku (struct packing'e güvenme), dolgu byte'larını atla |
+| `QImage` tamponu paylaşır → resim silinince çökme | `.copy()`; `bytesPerLine = width × channels` |
+| Statik kütüphanede kendini kaydeden global nesneleri linker atar | Açık `registerBuiltinFilters()` fonksiyonu, `main`'de çağır |
+| Yavaşlık | **Release** derle; sıcak döngüde `at()` yerine `row()`; ayrılabilir Gauss (O(k²) → O(2k)); nokta işlemlerinde LUT |
+| Büyük resimde pencere donar | `QtConcurrent::run` ile arka planda işle |
+| Geri al geçmişi bellek yer (12 MP RGB ≈ 36 MB / adım) | Geçmişi ~10–20 adımla sınırla |
+| Hocanın PC'sinde exe açılmıyor | Dağıtım scripti: `windeployqt` (Qt DLL'leri + eklentiler) + MSYS2'den gelen bağımlı DLL'ler (`libstdc++`, `libgcc`, ICU…) exe yanına kopyalanır — Faz 7'de |
+
+## 13. Teslim paketi
+
+- Kaynak kod + `README.md`: kurulum, derleme adımları, kullanım, ekran görüntüleri
+- Rapor: mimari diyagramı; her algoritma için kısa açıklama + formül + önce/sonra görseli; performans tablosu
+- Dağıtım scriptiyle hazırlanmış, başka PC'de çalışan `.zip`
+- Demo senaryosu (~3 dk): fotoğraf aç → gri → Gauss → Sobel / Canny → kaydet; belge fotoğrafını tek tıkla tara; masadaki paraları say; gürültü ekle → median ile temizle; geri al ile adımlar arasında gez
