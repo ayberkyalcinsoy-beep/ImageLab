@@ -52,6 +52,8 @@ enum class Icon {
 void drawIcon(QPainter& painter, Icon which, const QRectF& box, const QColor& color);
 // Uygulama işareti: vurgu renginde kare, içinde yarısı dolu daire (önce / sonra).
 [[nodiscard]] QPixmap logo(int size, qreal devicePixelRatio);
+// Pencere ve görev çubuğu simgesi: logo 16–256 px boyutlarında (exe'deki ImageLab.ico da bundan üretilir).
+[[nodiscard]] QIcon appIcon();
 
 [[nodiscard]] QFont uiFont();   // Segoe UI Variable (yoksa Segoe UI), 13 px
 [[nodiscard]] QFont monoFont(); // Cascadia Mono (yoksa Consolas), 12 px: tarif satırları

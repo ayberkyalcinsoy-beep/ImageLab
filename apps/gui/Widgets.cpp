@@ -3,7 +3,9 @@
 #include "Theme.hpp"
 
 #include <QApplication>
+#include <QEvent>
 #include <QFocusEvent>
+#include <QFontMetrics>
 #include <QMouseEvent>
 #include <QPainter>
 
@@ -211,4 +213,82 @@ bool WheelGuard::eventFilter(QObject* watched, QEvent* event) {
     // (kaydırma alanına) iletir, panel kaydırılmaya devam eder.
     event->ignore();
     return true;
+}
+
+// ---------------------------------------------------------------- CaptionLabel
+
+CaptionLabel::CaptionLabel(QWidget* parent) : QLabel(parent) {
+    setProperty("role", "caption");
+    setTextFormat(Qt::RichText);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred); // uzun başlık sütunu genişletmesin
+}
+
+void CaptionLabel::setParts(const QString& title, const QString& detail) {
+    title_ = title;
+    detail_ = detail;
+    QString rich = title.toHtmlEscaped();
+    if (!detail.isEmpty())
+        rich += QStringLiteral(" <span style=\"color:%1; font-weight:400\">%2</span>")
+                    .arg(QColor::fromRgba(theme::kMuted).name(), detail.toHtmlEscaped());
+    setText(rich); // tam metin: yükseklik ipucu, erişilebilirlik ve testler için; çizimi paintEvent yapar
+    updateToolTip();
+}
+
+QFont CaptionLabel::detailFont() const {
+    QFont f = font();
+    f.setWeight(QFont::Normal);
+    return f;
+}
+
+CaptionLabel::Layout CaptionLabel::layout() const {
+    const int width = contentsRect().width();
+    const QFontMetrics titleMetrics(titleFont());
+    Layout out;
+    out.title = titleMetrics.elidedText(title_, Qt::ElideRight, width);
+    if (detail_.isEmpty() || out.title != title_) return out; // ad bile sığmıyorsa ayrıntıya yer yok
+    const QFontMetrics detailMetrics(detailFont());
+    out.detailX = titleMetrics.horizontalAdvance(title_) + detailMetrics.horizontalAdvance(QLatin1Char(' '));
+    out.detail = detailMetrics.elidedText(detail_, Qt::ElideRight, width - out.detailX); // "…" bile sığmazsa boş
+    return out;
+}
+
+bool CaptionLabel::isElided() const {
+    const Layout shown = layout();
+    return shown.title != title_ || shown.detail != detail_;
+}
+
+QString CaptionLabel::shownText() const {
+    const Layout shown = layout();
+    return shown.detail.isEmpty() ? shown.title : shown.title + QLatin1Char(' ') + shown.detail;
+}
+
+void CaptionLabel::paintEvent(QPaintEvent* /*event*/) {
+    const Layout shown = layout();
+    const QRect r = contentsRect();
+    const QFontMetrics titleMetrics(titleFont());
+    // QLabel gibi solda ve dikeyde ortada; iki parça aynı taban çizgisinde
+    const int baseline = r.top() + (r.height() - titleMetrics.height()) / 2 + titleMetrics.ascent();
+    QPainter p(this);
+    p.setFont(titleFont());
+    p.setPen(palette().color(foregroundRole())); // stil sayfasındaki renk
+    p.drawText(QPoint(r.left(), baseline), shown.title);
+    if (shown.detail.isEmpty()) return;
+    p.setFont(detailFont());
+    p.setPen(QColor::fromRgba(theme::kMuted));
+    p.drawText(QPoint(r.left() + shown.detailX, baseline), shown.detail);
+}
+
+void CaptionLabel::resizeEvent(QResizeEvent* event) {
+    QLabel::resizeEvent(event);
+    updateToolTip();
+}
+
+void CaptionLabel::changeEvent(QEvent* event) {
+    QLabel::changeEvent(event);
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) updateToolTip();
+}
+
+void CaptionLabel::updateToolTip() {
+    const QString full = detail_.isEmpty() ? title_ : title_ + QLatin1Char(' ') + detail_;
+    setToolTip(isElided() ? full : QString());
 }

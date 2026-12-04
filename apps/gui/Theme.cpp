@@ -255,6 +255,12 @@ QPixmap logo(int size, qreal devicePixelRatio) {
     return pm;
 }
 
+QIcon appIcon() {
+    QIcon icon;
+    for (const int size : {16, 20, 24, 32, 40, 48, 64, 128, 256}) icon.addPixmap(logo(size, 1.0));
+    return icon;
+}
+
 // ---------------------------------------------------------------- yazı tipi
 
 QFont uiFont() {

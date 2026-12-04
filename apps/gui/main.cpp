@@ -48,6 +48,7 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationVersion(QString::fromUtf8(imglib::version()));
     QSettings::setDefaultFormat(QSettings::IniFormat); // kayıt defteri yerine okunur bir dosya
     theme::apply(app);
+    QApplication::setWindowIcon(theme::appIcon());
 
     // Qt'nin hazır metinleri (dosya diyaloğu, "Tamam" / "İptal", sağ tık menüleri) Türkçe olsun.
     QTranslator qtTranslator;

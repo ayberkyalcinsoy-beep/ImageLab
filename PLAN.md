@@ -516,7 +516,7 @@ Filtre adları `Filter::id()`'den gelir: CLI ve GUI aynı registry'yi kullanır,
 | **4** ✅ | `Kernel` + konvolüsyon + `BorderMode` · box (kayan toplam) / Gauss (ayrılabilir) · keskinleştirme + unsharp · median (Huang) · Sobel / Prewitt / Laplace / kabartma · histogram + eşitleme + otomatik kontrast · özel 3×3 çekirdek (12 yeni filtre) | Yeni filtreler GUI'de kendiliğinden görünüyor | 3–5 gün |
 | **5** ✅ | Geri/ileri al + adım listesi · arka plan işleme · süre ölçümü · histogram widget · sürükle-bırak · yakınlaştırma · yeni arayüz tasarımı (koyu tema, bölünmüş karşılaştırma, karşılama ekranı, son açılanlar) | Akıcı, cilalı uygulama | 2–3 gün |
 | **6** ✅ | Otsu + uyarlamalı eşik · bağlı bileşen → hazır zincirler (belge tarama, nesne sayma) · Canny · Hough · bilateral · serbest döndürme · morfoloji · HSV · gürültü · Floyd–Steinberg · mozaik · vinyet (15 yeni filtre, toplam 39) · çok çekirdek (iş parçacığı havuzu, piksel belleği önbelleği, `--bench`) · 20 örnek görüntü (`samples/`, `tools/gen_samples.cpp`) | Belge tarama ve nesne sayma tek tıkla çalışıyor | esnek |
-| **7** | README · rapor · ekran görüntüleri · dağıtım scripti | Başka PC'de çalışan zip | 1–2 gün |
+| **7** ✅ | README · rapor (`docs/RAPOR.md`) · ekran görüntüleri · uygulama simgesi ve sürüm bilgisi · dağıtım scripti (`scripts/deploy.ps1`) | Başka PC'de çalışan zip | 1–2 gün |
 
 Tahminler kabaca, günde 2–3 saat çalışmaya göre.
 
@@ -558,11 +558,14 @@ Tahminler kabaca, günde 2–3 saat çalışmaya göre.
 | Çok çekirdekte hafif filtreler hızlanmıyor (1,0–1,5×) | Her çağrıda iş parçacığı açmak ~0,6 ms: kalıcı havuz. Yeni büyük bellek ilk yazışta yavaş (sayfa hatası): blok önbelleği. Kalan seri döngüler (gri, float dönüşümü, histogram) satır satır paralel |
 | Uygula'dan sonra Kaydet, filtreyi bir kez daha uygulayıp kaydediyordu (canlı önizleme yeni girdide yeniden hesaplanıyordu) | Uygula'dan sonra önizleme bekletilir; ayar, filtre seçimi, F5 ya da geçmişte gezinme bitirir. Arayüz testi: `applyThenSaveDoesNotApplyTwice` |
 | Geri al geçmişi bellek yer (12 MP RGB ≈ 36 MB / adım) | Geçmişi ~10–20 adımla sınırla |
-| Hocanın PC'sinde exe açılmıyor | Dağıtım scripti: `windeployqt` (Qt DLL'leri + eklentiler) + MSYS2'den gelen bağımlı DLL'ler (`libstdc++`, `libgcc`, ICU…) exe yanına kopyalanır — Faz 7'de |
+| Hocanın PC'sinde exe açılmıyor | ✅ `scripts/deploy.ps1`: `windeployqt` (Qt DLL'leri + eklentiler) + MSYS2'den gelen bağımlı DLL'ler (`libstdc++`, `libgcc`, ICU…, `objdump` ile özyinelemeli taranır) exe yanına kopyalanır; duman testi paketi PATH'te MSYS2 yokken dener |
+| Yan yana kipte uzun sonuç başlığı sağdan kesiliyordu ("… Otsu eşiği 117 ·") | ✅ `CaptionLabel`: sığmayan kısım "…" ile kısalır, tamamı ipucunda. Arayüz testi: `longCanvasTitleIsElided` |
 
 ## 13. Teslim paketi
 
-- Kaynak kod + `README.md`: kurulum, derleme adımları, kullanım, ekran görüntüleri
-- Rapor: mimari diyagramı; her algoritma için kısa açıklama + formül + önce/sonra görseli; performans tablosu
-- Dağıtım scriptiyle hazırlanmış, başka PC'de çalışan `.zip`
-- Demo senaryosu (~3 dk): fotoğraf aç → gri → Gauss → Sobel / Canny → kaydet; belge fotoğrafını tek tıkla tara; masadaki paraları say; gürültü ekle → median ile temizle; geri al ile adımlar arasında gez
+- ✅ Kaynak kod + `README.md`: kurulum, derleme adımları, kullanım, ekran görüntüleri
+- ✅ Rapor ([docs/RAPOR.md](docs/RAPOR.md)): mimari diyagramı; her algoritma için kısa açıklama + formül + önce/sonra görseli
+  (`docs/img/`); performans tablosu; testler; bulunan hatalar ve dersler; bilinen sınırlar
+- ✅ Dağıtım scriptiyle hazırlanmış, başka PC'de çalışan `.zip`: `scripts\deploy.ps1` → `dist\ImageLab-0.1.0-win64.zip`
+- ✅ Demo senaryosu (~3 dk, raporda §15): fotoğraf aç → gri → Gauss → Canny → geçmişte gez; belge fotoğrafını tek tıkla
+  tara; masadaki paraları say; gürültülü fotoğrafı medyanla temizle; aynı tarifi komut satırında çalıştır

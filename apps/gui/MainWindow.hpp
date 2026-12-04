@@ -35,6 +35,7 @@
 #include <string_view>
 
 class BusyBar;
+class CaptionLabel;
 class ImageView;
 class ParamPanel;
 class Previewer;
@@ -222,8 +223,8 @@ private:
     ImageView* compareView_ = nullptr; // bölünmüş ve tek
     ImageView* beforeView_ = nullptr;  // yan yana: girdi
     ImageView* afterView_ = nullptr;   // yan yana: sonuç
-    QLabel* beforeTitle_ = nullptr;
-    QLabel* afterTitle_ = nullptr;
+    CaptionLabel* beforeTitle_ = nullptr;
+    CaptionLabel* afterTitle_ = nullptr;
     BusyBar* busyBar_ = nullptr;
     QFrame* statusChip_ = nullptr;
     QLabel* statusText_ = nullptr;

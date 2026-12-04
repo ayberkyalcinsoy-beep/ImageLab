@@ -21,3 +21,11 @@ target_link_libraries(imagelab_gui PUBLIC imglib Qt6::Widgets PRIVATE Qt6::Concu
 
 qt_add_executable(ImageLab WIN32 main.cpp)
 target_link_libraries(ImageLab PRIVATE imagelab_gui imagelab_warnings)
+
+if(WIN32)
+    # Exe simgesi ve sürüm bilgisi. Simge logodan üretilir: tools/make_icon.cpp → resources/ImageLab.ico
+    set(IMAGELAB_ICON ${CMAKE_CURRENT_SOURCE_DIR}/resources/ImageLab.ico)
+    configure_file(ImageLab.rc.in ${CMAKE_CURRENT_BINARY_DIR}/ImageLab.rc @ONLY)
+    target_sources(ImageLab PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/ImageLab.rc)
+    set_property(SOURCE ${CMAKE_CURRENT_BINARY_DIR}/ImageLab.rc APPEND PROPERTY OBJECT_DEPENDS ${IMAGELAB_ICON})
+endif()

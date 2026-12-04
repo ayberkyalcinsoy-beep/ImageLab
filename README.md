@@ -2,8 +2,12 @@
 
 C++20 ile yazılmış görüntü işleme kütüphanesi (**imglib**) ve onu kullanan Qt 6 masaüstü uygulaması (**ImageLab**).
 Uygulamada bir görüntü açılır, kütüphanedeki filtreler uygulanır, sonuç yan yana gösterilir ve kaydedilir.
+Görüntü işleme kodunun tamamı projeye ait: OpenCV yok, Qt yalnızca pencere ve gösterim için.
 
-> Durum: geliştirme sürüyor. Fazlar ve ayrıntılı tasarım: [PLAN.md](PLAN.md)
+![ImageLab: sisli göl fotoğrafına otomatik kontrast, bölünmüş karşılaştırma](docs/img/arayuz.png)
+
+> Durum: sürüm 0.1.0, tüm fazlar tamamlandı. **Rapor** (mimari, algoritmalar ve formülleri, performans, testler):
+> [docs/RAPOR.md](docs/RAPOR.md) · fazlar ve tasarım kararları: [PLAN.md](PLAN.md)
 
 ## Bileşenler
 
@@ -15,6 +19,7 @@ Uygulamada bir görüntü açılır, kütüphanedeki filtreler uygulanır, sonu�
 | `imglib_tests` | GoogleTest birim testleri |
 | `imagelab_gui_tests` | Qt Test arayüz testleri (pencere ekransız açılır, kullanıcı gibi sürülür) |
 | `imagelab_samples` | `samples/` klasöründeki deneme görüntülerini kodla üretir (`tools/gen_samples.cpp`) |
+| `imagelab_icon` | Uygulama simgesini (`apps/gui/resources/ImageLab.ico`) logodan üretir (`tools/make_icon.cpp`) |
 
 ## Filtreler
 
@@ -77,9 +82,25 @@ ctest --preset release
 
 VS Code: *CMake Tools* eklentisi presetleri kendisi bulur (`release` / `debug`).
 
+## Kurulumsuz paket (başka bilgisayar için)
+
+`build\` altındaki exe'ler Qt ve MSYS2 DLL'lerini PATH'ten bulur: yalnızca derlemenin yapıldığı bilgisayarda çalışır.
+Başka bir Windows bilgisayarda çalışacak paket için:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1
+```
+
+Script derler, testleri çalıştırır ve `dist\ImageLab\` klasörüne iki programı, Qt DLL'lerini ve eklentilerini, MSYS2'den
+gelen bağımlılıkları (`objdump` ile taranır), örnek görüntüleri, bu dosyayı ve raporu koyar. Sonra PATH'te MSYS2 yokken paketi dener
+(komut satırı paraları sayar, arayüz açılıp ekran görüntüsü alır) ve `dist\ImageLab-0.1.0-win64.zip` dosyasını oluşturur.
+
+Kullanım: zip'i açın, `ImageLab\ImageLab.exe`'yi çalıştırın. Kurulum ya da yönetici izni gerekmez.
+`-SkipBuild` hazır derlemeyi, `-SkipTests` testleri, `-SkipSmokeTest` denemeyi atlar.
+
 ## Masaüstü uygulaması
 
-Derlenen uygulama: `build\release\apps\gui\ImageLab.exe`
+Derlenen uygulama: `build\release\apps\gui\ImageLab.exe` (kurulumsuz paketteki: `dist\ImageLab\ImageLab.exe`)
 
 Pencere dört bölümden oluşur: solda filtreler, ortada tuval, sağda denetçi (histogram, ayarlar, geçmiş),
 altta durum çubuğu. Koyu, renksiz gri bir tema kullanılır: görüntünün renkleri çevreden etkilenmeden
@@ -187,4 +208,19 @@ toplam                     2244.2 ms           393.8 ms       5.7×
 ```
 
 Ağır, satırları bağımsız filtreler 6–11 kat hızlanır. Floyd–Steinberg ve bağlı bileşen etiketleme algoritma gereği
-sıralıdır. Ölçümün tamamı ve nedenleri: [PLAN.md](PLAN.md), "Faz 6 hız ölçümü".
+sıralıdır. Ölçümün tamamı ve nedenleri: [docs/RAPOR.md](docs/RAPOR.md) §8.
+
+## Testler
+
+`ctest --preset release`: 167 test. Kütüphane için 154 GoogleTest (özellik testleri, yavaş başvuru uygulamalarıyla
+karşılaştırma, iş parçacığı sayısından bağımsızlık, dosya gidiş-dönüşleri, hatalı girdiler), komut satırı için 12 test ve
+pencereyi ekransız sürerek kullanıcı gibi tıklayan 31 Qt Test arayüz testi. Ayrıntı: [docs/RAPOR.md](docs/RAPOR.md) §11.
+
+## Ekran görüntüleri
+
+| | |
+|---|---|
+| ![Nesne sayma](docs/img/arayuz_nesne_sayma.png) | ![Belge tarama](docs/img/arayuz_belge_tarama.png) |
+| Nesne sayma, yan yana karşılaştırma | Belge tarama: gölgeli sayfa → siyah-beyaz |
+| ![Geçmiş](docs/img/arayuz_gecmis.png) | ![Karşılama ekranı](docs/img/arayuz_karsilama.png) |
+| Geçmiş: Gauss → gri → Canny, üstüne negatif önizleme | Karşılama ekranı |

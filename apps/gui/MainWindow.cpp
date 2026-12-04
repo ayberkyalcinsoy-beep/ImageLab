@@ -542,14 +542,12 @@ void MainWindow::createCanvas() {
     grid->setContentsMargins(16, 14, 16, 0);
     grid->setHorizontalSpacing(12);
     grid->setVerticalSpacing(8);
-    beforeTitle_ = makeLabel(tr("Orijinal"), "caption");
-    afterTitle_ = makeLabel(tr("Sonuç"), "caption");
+    beforeTitle_ = new CaptionLabel;
+    afterTitle_ = new CaptionLabel;
     beforeTitle_->setObjectName(QStringLiteral("beforeTitle"));
     afterTitle_->setObjectName(QStringLiteral("afterTitle"));
-    for (QLabel* title : {beforeTitle_, afterTitle_}) {
-        title->setTextFormat(Qt::RichText);
-        title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred); // uzun başlık sütunu genişletmesin
-    }
+    beforeTitle_->setParts(tr("Orijinal"));
+    afterTitle_->setParts(tr("Sonuç"));
     beforeView_ = new ImageView;
     afterView_ = new ImageView;
     beforeView_->setObjectName(QStringLiteral("beforeView"));
@@ -1023,7 +1021,8 @@ bool MainWindow::openFile(const QString& path, QString* error) {
         lastDir_ = info.absolutePath();
         setDocument(std::move(image), info.fileName(), info.absoluteFilePath());
         rememberRecent(info.absoluteFilePath());
-        statusBar()->showMessage(tr("Açıldı: %1").arg(QDir::toNativeSeparators(info.absoluteFilePath())), 5000);
+        // Yalnızca ad: tam yol dar çubukta kesilirdi; başlıktaki dosya adının ipucunda duruyor.
+        statusBar()->showMessage(tr("Açıldı: %1").arg(info.fileName()), 5000);
         return true;
     } catch (const std::exception& e) {
         if (error != nullptr) *error = bridge::text(e.what());
@@ -1934,11 +1933,13 @@ void MainWindow::updateUi() {
     docInfo_->setText(hasImage ? describe(*current_) : tr("Görüntü açık değil"));
 
     // Tuval başlıkları (yan yana görünüm)
-    beforeTitle_->setText(position == 0 ? tr("Orijinal")
-                                        : tr("Girdi") + QStringLiteral(" ") + muted(tr("orijinal + %n adım", nullptr, position)));
-    QString after = tr("Sonuç");
+    if (position == 0)
+        beforeTitle_->setParts(tr("Orijinal"));
+    else
+        beforeTitle_->setParts(tr("Girdi"), tr("orijinal + %n adım", nullptr, position));
+    QString detail; // sığmazsa "…" ile kısalır, tamamı ipucunda
     if (filter != nullptr) {
-        QString detail = bridge::text(filter->name());
+        detail = bridge::text(filter->name());
         if (hasImage) {
             if (busy && stale)
                 detail += tr(" · hesaplanıyor…");
@@ -1951,9 +1952,8 @@ void MainWindow::updateUi() {
             else if (!previewMessage_.isEmpty())
                 detail += QStringLiteral(" · ") + previewMessage_; // ör. "Otsu eşiği: 117"
         }
-        after += QStringLiteral(" ") + muted(detail);
     }
-    afterTitle_->setText(after);
+    afterTitle_->setParts(tr("Sonuç"), detail);
 
     // Ayarlar kartı
     setRole(filterTitle_, filter != nullptr ? "filterTitle" : "cardTitle");

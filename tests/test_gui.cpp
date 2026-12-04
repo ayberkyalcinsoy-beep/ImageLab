@@ -12,6 +12,7 @@
 #include "Previewer.hpp"
 #include "QtBridge.hpp"
 #include "Theme.hpp"
+#include "Widgets.hpp"
 
 #include <imglib/FilterRegistry.hpp>
 #include <imglib/Pipeline.hpp>
@@ -564,6 +565,43 @@ private slots:
         QCOMPARE(ui.before()->zoom(), 1.0);
         QCOMPARE(ui.compare()->zoom(), 1.0); // bölünmüş görünüm de aynı yere bakar
         QCOMPARE(w.findChild<QLabel*>(QStringLiteral("zoomLabel"))->text(), QStringLiteral("%100"));
+    }
+
+    void longCanvasTitleIsElided() {
+        // Yan yana görünümde sığmayan sonuç başlığı kesilip atılmaz: "…" ile kısalır, tamamı ipucunda.
+        MainWindow w;
+        const Ui ui{w};
+        w.resize(1280, 800);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        w.openSample();
+        w.setCompareMode(MainWindow::CompareMode::Side);
+        auto* title = w.findChild<CaptionLabel*>(QStringLiteral("afterTitle"));
+        QVERIFY(title != nullptr);
+
+        QString error;
+        QVERIFY2(w.selectFilter("invert", &error), qPrintable(error));
+        w.flushPreview();
+        QCoreApplication::processEvents();
+        QCOMPARE(title->shownText(), QStringLiteral("Sonuç Negatif")); // kısa: olduğu gibi
+        QVERIFY(!title->isElided());
+        QVERIFY(title->toolTip().isEmpty());
+
+        QVERIFY2(w.selectFilter("count_objects", &error), qPrintable(error));
+        w.flushPreview();
+        QCoreApplication::processEvents();
+        QVERIFY2(title->detail().contains(QStringLiteral("nesne")), qPrintable(title->detail()));
+        QVERIFY(ui.afterTitle().contains(QStringLiteral("Otsu eşiği"))); // text() her zaman tam metin
+        QVERIFY(title->isElided());
+        QVERIFY2(title->shownText().endsWith(QChar(0x2026)), qPrintable(title->shownText()));
+        QVERIFY(title->shownText().startsWith(QStringLiteral("Sonuç Nesne sayma")));
+        QCOMPARE(title->toolTip(), title->title() + QLatin1Char(' ') + title->detail());
+
+        // Pencere daralınca ad kalır, ayrıntı kısalır; ayrıntıya hiç yer kalmazsa ad da kısalır.
+        const QString wide = title->shownText();
+        w.resize(900, 800);
+        QTRY_VERIFY(title->shownText().size() < wide.size());
+        QVERIFY(title->shownText().startsWith(QStringLiteral("Sonuç")));
     }
 
     void splitCompareShowsBothImages() {
