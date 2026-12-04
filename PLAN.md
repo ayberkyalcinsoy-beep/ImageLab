@@ -356,15 +356,22 @@ private:
 ```
 
 **Özellikler (öncelik sırası)**
-1. Aç / Kaydet (`QFileDialog`) — okuma ve yazma `imglib::load/save` ile.
-2. Sol panel: filtre ağacı, `FilterRegistry`'den otomatik.
-3. Parametre paneli, `ParamSpec`'ten otomatik slider + spinbox.
-4. Önce / sonra yan yana; canlı önizleme (slider bırakılınca veya kısa gecikmeyle).
-5. **Uygula** → sonuç "güncel resim" olur → filtreler zincirlenir.
-6. Geri al / ileri al + uygulanan adımlar listesi (resim yığını, sınırlı).
-7. Durum çubuğu: boyut, kanal, işlem süresi (`std::chrono`).
-8. Arka planda işleme (`QtConcurrent::run` + `QFutureWatcher`) → büyük resimde pencere donmaz.
-9. Histogram widget'ı (`QPainter`), sürükle-bırak, zoom.
+1. ✅ Aç / Kaydet (`QFileDialog`) — okuma ve yazma `imglib::load/save` ile.
+2. ✅ Sol panel: filtre ağacı, `FilterRegistry`'den otomatik (+ arama kutusu).
+3. ✅ Parametre paneli, `ParamSpec`'ten otomatik slider + spinbox / onay kutusu / açılır liste.
+4. ✅ Önce / sonra yan yana; canlı önizleme (40 ms gecikmeyle birleştirilir; kapalıyken F5).
+5. ✅ **Uygula** → sonuç "güncel resim" olur → filtreler zincirlenir. **Orijinale dön** hepsini geri alır.
+6. Geri al / ileri al + uygulanan adımlar listesi (resim yığını, sınırlı). — Faz 5
+7. ✅ Durum çubuğu: boyut, kanal, işlem süresi (`std::chrono`), adım sayısı.
+8. Arka planda işleme (`QtConcurrent::run` + `QFutureWatcher`) → büyük resimde pencere donmaz. — Faz 5
+9. Histogram widget'ı (`QPainter`), sürükle-bırak, zoom. — Faz 5
+
+Faz 3'te ayrıca: **tarif kaydet / uygula** (CLI ile aynı biçim; GUI sonucu = CLI sonucu, bayt bayt), yapay **örnek görüntü**,
+otomatik kontrol için komut satırı seçenekleri (`--sample --apply --filter --recipe --save --save-recipe --screenshot`),
+Qt'nin hazır metinleri için Türkçe çeviri (`qtbase_tr.qm`).
+
+Kod: `apps/gui/` → `imagelab_gui` statik kütüphanesi (`MainWindow`, `ParamPanel`, `ImageView`, `QtBridge`) +
+ince `main.cpp`. Arayüz testleri (`tests/test_gui.cpp`, Qt Test) bu kütüphaneye bağlanır ve pencereyi ekransız sürer.
 
 **Qt ↔ imglib köprüsü** (tek dosyada, `QtBridge.cpp`):
 
@@ -415,7 +422,7 @@ Filtre adları `Filter::id()`'den gelir: CLI ve GUI aynı registry'yi kullanır,
 | **0** ✅ | Kurulum (§2) · klasör adını düzelt · `git init` · CMake iskeleti (lib + cli + gui + tests) | VS Code'dan derleniyor, boş Qt penceresi açılıyor, boş test geçiyor | 1 gün |
 | **1** ✅ | `BasicImage<T>` · PPM/PGM/BMP okuma-yazma · stb ile PNG/JPG | `imglib-cli a.jpg -o b.png` çalışıyor, roundtrip testleri yeşil | 2–3 gün |
 | **2** ✅ | Nokta işlemleri · geometri · LUT · `Filter` / `FilterRegistry` / `Pipeline` (kütüphane tarafı) · CLI `-f` / `--list` / `--recipe` | Hepsi CLI'dan çalışıyor, testli | 2–3 gün |
-| **3** | GUI: aç, filtre ağacı, otomatik parametre paneli, önce/sonra, kaydet | **İlk demo edilebilir sürüm** | 3–4 gün |
+| **3** ✅ | GUI: aç, filtre ağacı + arama, otomatik parametre paneli, önce/sonra, canlı önizleme, **Uygula** ile zincirleme, kaydet, tarif kaydet/uygula · Qt Test arayüz testleri | **İlk demo edilebilir sürüm** | 3–4 gün |
 | **4** | Konvolüsyon + `BorderMode` · box/Gauss · keskinleştirme · median · Sobel · histogram + eşitleme | Yeni filtreler GUI'de kendiliğinden görünüyor | 3–5 gün |
 | **5** | Geri/ileri al + adım listesi · arka plan işleme · süre ölçümü · histogram widget · sürükle-bırak | Akıcı, cilalı uygulama | 2–3 gün |
 | **6** | Önce Otsu + bağlı bileşen → hazır zincirler (§0) · sonra diğer bonuslar (§6) | Belge tarama ve nesne sayma tek tıkla çalışıyor | esnek |

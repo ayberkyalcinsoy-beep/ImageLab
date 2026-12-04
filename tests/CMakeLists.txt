@@ -31,3 +31,13 @@ add_test(NAME cli.list COMMAND imglib-cli --list)
 set_tests_properties(cli.list PROPERTIES PASS_REGULAR_EXPRESSION "brightness_contrast")
 add_test(NAME cli.unknown_filter COMMAND imglib-cli girdi.png -f bilinmeyen_filtre -o cikti.png)
 set_tests_properties(cli.unknown_filter PROPERTIES WILL_FAIL TRUE)
+
+# Arayüz testleri (Qt Test): pencere ekransız açılır ve kullanıcı gibi sürülür.
+if(IMAGELAB_BUILD_GUI)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
+    add_executable(imagelab_gui_tests test_gui.cpp)
+    set_target_properties(imagelab_gui_tests PROPERTIES AUTOMOC ON)
+    target_link_libraries(imagelab_gui_tests PRIVATE imagelab_gui Qt6::Test imagelab_warnings)
+    add_test(NAME gui COMMAND imagelab_gui_tests)
+    set_tests_properties(gui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
