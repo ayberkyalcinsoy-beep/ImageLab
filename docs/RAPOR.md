@@ -42,16 +42,17 @@ Projede neler var:
 ## 2. Mimari
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
 flowchart TB
-    gui["<b>ImageLab</b> · Qt 6<br/>pencere · önizleme<br/>geçmiş · histogram"]
-    cli["<b>imglib-cli</b><br/>-f · --recipe<br/>--list · --bench"]
-    subgraph lib["imglib · Qt'siz kütüphane"]
-        api["<b>Filtre API'si</b><br/>Filter · FilterRegistry<br/>Pipeline · tarif"]
-        io["<b>io</b><br/>BMP · PGM/PPM (elle)<br/>PNG · JPEG (stb)"]
-        ops["<b>ops</b><br/>nokta · geometri<br/>komşuluk · histogram<br/>bölütleme · Hough<br/>efekt"]
-        core["<b>çekirdek</b><br/>BasicImage · Kernel<br/>PixelAllocator<br/>parallelFor (havuz)"]
+    gui["<b>ImageLab</b><br/>Qt 6 arayüz"]
+    cli["<b>imglib-cli</b><br/>komut satırı"]
+    subgraph lib["imglib (Qt'siz)"]
+        api["<b>Filtre API'si</b><br/>Filter, Registry<br/>Pipeline, tarif"]
+        io["<b>io</b><br/>BMP, PGM, PPM<br/>PNG, JPEG"]
+        ops["<b>ops</b><br/>39 filtrenin<br/>algoritmaları"]
+        core["<b>çekirdek</b><br/>BasicImage<br/>PixelAllocator<br/>parallelFor"]
     end
-    tests["<b>tests</b><br/>GoogleTest · Qt Test<br/>komut satırı"]
+    tests["<b>tests</b><br/>GoogleTest<br/>Qt Test"]
     gui --> api
     gui --> io
     cli --> api
