@@ -56,15 +56,33 @@ VS Code: *CMake Tools* eklentisi presetleri kendisi bulur (`release` / `debug`).
 
 Derlenen uygulama: `build\release\apps\gui\ImageLab.exe`
 
-- Soldaki ağaçtan bir filtre seçilir (arama kutusuyla süzülebilir). Ayar paneli filtrenin parametrelerinden
-  kendiliğinden oluşur: kaydırıcı + sayı kutusu, onay kutusu, açılır liste.
-- Solda girdi, sağda sonuç. **Canlı önizleme** açıkken ayar değiştikçe sonuç yenilenir; kapalıyken **Önizle** (F5).
+Pencere dört bölümden oluşur: solda filtreler, ortada tuval, sağda denetçi (histogram, ayarlar, geçmiş),
+altta durum çubuğu. Koyu, renksiz gri bir tema kullanılır: görüntünün renkleri çevreden etkilenmeden
+değerlendirilir; tek vurgu rengi seçimi ve birincil eylemi gösterir.
+
+- **Açmak:** Dosya → Aç (Ctrl+O), pencereye sürükleyip bırakma ya da karşılama ekranındaki son açılanlar.
+  Görüntü yokken tuvalde bırakma alanı, **Örnek görüntüyle başla** ve kısayollar görünür.
+- **Filtre seçmek:** soldaki ağaçtan (arama: Ctrl+F). Kategoriler açılıp kapanır, filtre sayısını gösterir;
+  açık bırakılanlar sonraki açılışta hatırlanır. Ayarlar filtrenin parametrelerinden kendiliğinden oluşur:
+  kaydırıcı + sayı kutusu, onay kutusu, açılır liste, 3 × 3 çekirdek için kutu ızgarası.
+- **Karşılaştırmak:** **Bölünmüş** (B): çizginin solunda girdi, sağında sonuç; çizgi sürüklenir.
+  **Yan yana** (Y). **Tek** (T): yalnız sonuç, düğme basılı tutulunca girdi. Sonucun boyu değişirse
+  (ör. yeniden boyutlandırma) yan yana gösterilir. Tekerlek imlecin altındaki noktaya yakınlaştırır,
+  sürükleme kaydırır, çift tık %100 ↔ sığdır; tüm görünümler aynı yere aynı ölçekte bakar.
+- **Önizleme** arka planda hesaplanır, pencere donmaz. **Canlı önizleme** açıkken ayar değiştikçe sonuç
+  yenilenir; kapalıyken **Önizle** (F5).
 - **Uygula** (Ctrl+Enter ya da filtreye çift tık): sonuç yeni girdi olur, filtreler zincirlenir.
-  **Orijinale dön** uygulanan tüm adımları geri alır.
-- **Kaydet** (Ctrl+S) sağdaki sonucu yazar; JPEG için kalite sorulur.
-- **Tarifi kaydet / Tarif uygula**: adımlar komut satırının okuduğu tarif biçiminde yazılır ve okunur.
-  Arayüzde üretilen sonuç, aynı tarifle `imglib-cli`'nin ürettiğiyle bayt bayt aynıdır.
-- **Dosya → Örnek görüntü**: elde görüntü yokken filtreleri denemek için.
+  **Geçmiş** kartında her adım listelenir: bir adıma tıklayınca o ana dönülür; Geri al (Ctrl+Z) /
+  İleri al (Ctrl+Y); **Orijinale dön**. Geri alınan adımlar silinmez, eğik yazıyla görünür.
+- **Histogram:** sonuç dolu alan, girdi turuncu çizgi; RGB kipinde kanallar ayrı; **log** ölçeği.
+  Altında ortalama (girdiye göre farkıyla), standart sapma ve aralık.
+- **Durum çubuğu:** imlecin altındaki pikselin girdideki ve sonuçtaki değerleri, boyut, filtrenin süresi, adım sayısı.
+- **Kaydet** (Ctrl+S) görünen sonucu yazar; JPEG için kalite sorulur.
+- **Tarifi kaydet / Tarif uygula** (geçmiş kartındaki simgeler): adımlar komut satırının okuduğu tarif
+  biçiminde yazılır ve okunur. Arayüzde üretilen sonuç, aynı tarifle `imglib-cli`'nin ürettiğiyle bayt bayt aynıdır.
+
+Ayarlar (son açılanlar, karşılaştırma kipi, açık kategoriler, son klasör) `%APPDATA%\ImageLab\ImageLab.ini`
+dosyasında tutulur.
 
 Uygulama komut satırından da sürülebilir (otomatik kontrol ve ekran görüntüleri için):
 
@@ -73,10 +91,13 @@ ImageLab foto.jpg                                   # açarak başla
 ImageLab --sample --filter "sepia amount=0.8"       # örnek görüntü + seçili filtre
 ImageLab foto.jpg --apply grayscale --filter "threshold level=110" --screenshot ekran.png
 ImageLab foto.jpg --recipe tarif.txt --save sonuc.png --save-recipe tarif2.txt
+ImageLab --sample --filter sepia --compare side --settings-dir deneme --screenshot ekran.png
 ```
 
 Sıra: aç → `--recipe` → `--apply`… → `--filter` → `--save` / `--save-recipe` → `--screenshot`
 (pencereyi ekranda göstermeden çizer, kaydeder ve çıkar; bir adım hata verirse çıkış kodu 1).
+`--compare split|side|single` karşılaştırma kipini seçer; `--settings-dir` ayarları başka bir klasörde tutar
+(kullanıcının ayarlarına dokunmadan denemek için). `--screenshot` ile açılan dosyalar son açılanlara yazılmaz.
 
 ## Komut satırı aracı
 

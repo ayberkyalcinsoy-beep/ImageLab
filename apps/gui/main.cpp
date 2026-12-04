@@ -4,8 +4,11 @@
 //   ImageLab --sample --filter "sepia amount=0.8"     örnek görüntü + seçili filtre
 //   ImageLab foto.jpg --apply grayscale --screenshot ekran.png   (otomatik kontrol: çiz, kaydet, çık)
 //   ImageLab foto.jpg --recipe tarif.txt --save sonuc.png --screenshot ekran.png
+//   ImageLab --sample --filter sepia --compare side --settings-dir ayarlar --screenshot ekran.png
 // Sıra: aç → --recipe → --apply... → --filter → --save → --save-recipe → --screenshot
+// Ayarlar (son açılanlar, karşılaştırma kipi, açık kategoriler) kullanıcının ImageLab/ImageLab.ini dosyasında.
 #include "MainWindow.hpp"
+#include "Theme.hpp"
 
 #include <imglib/FilterRegistry.hpp>
 #include <imglib/version.hpp>
@@ -15,6 +18,7 @@
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QMessageBox>
+#include <QSettings>
 #include <QStringList>
 #include <QTimer>
 #include <QTranslator>
@@ -39,8 +43,11 @@ QSize parseSize(const QString& text) {
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
+    QApplication::setOrganizationName(QStringLiteral("ImageLab"));
     QApplication::setApplicationName(QStringLiteral("ImageLab"));
     QApplication::setApplicationVersion(QString::fromUtf8(imglib::version()));
+    QSettings::setDefaultFormat(QSettings::IniFormat); // kayıt defteri yerine okunur bir dosya
+    theme::apply(app);
 
     // Qt'nin hazır metinleri (dosya diyaloğu, "Tamam" / "İptal", sağ tık menüleri) Türkçe olsun.
     QTranslator qtTranslator;
@@ -74,14 +81,35 @@ int main(int argc, char* argv[]) {
                                            QStringLiteral("dosya"));
     const QCommandLineOption sizeOpt(QStringLiteral("size"), QStringLiteral("Pencere boyutu, ör. 1280x800."),
                                      QStringLiteral("GxY"));
+    const QCommandLineOption compareOpt(QStringLiteral("compare"),
+                                        QStringLiteral("Karşılaştırma: split (bölünmüş), side (yan yana) ya da single (tek)."),
+                                        QStringLiteral("kip"));
+    const QCommandLineOption settingsOpt(QStringLiteral("settings-dir"),
+                                         QStringLiteral("Ayarları bu klasörde tut (deneme ve otomatik kontrol için)."),
+                                         QStringLiteral("klasör"));
     const QCommandLineOption shotOpt(QStringLiteral("screenshot"),
                                      QStringLiteral("Pencerenin görüntüsünü dosyaya kaydedip çık (otomatik kontrol)."),
                                      QStringLiteral("dosya"));
-    parser.addOptions({sampleOpt, recipeOpt, applyOpt, filterOpt, saveOpt, saveRecipeOpt, sizeOpt, shotOpt});
+    parser.addOptions({sampleOpt, recipeOpt, applyOpt, filterOpt, saveOpt, saveRecipeOpt, sizeOpt, compareOpt,
+                       settingsOpt, shotOpt});
     parser.process(app);
+
+    // Pencere kurulurken ayarları okur: klasör ondan önce belirlenmeli.
+    if (parser.isSet(settingsOpt))
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, parser.value(settingsOpt));
 
     MainWindow window;
     QStringList errors;
+    // Otomatik kontrolde açılan dosya kullanıcının "son açılanlar" listesine girmesin.
+    if (parser.isSet(shotOpt)) window.setRecordRecent(false);
+
+    if (parser.isSet(compareOpt)) {
+        if (const auto mode = MainWindow::compareModeFromName(parser.value(compareOpt)))
+            window.setCompareMode(*mode);
+        else
+            errors << QStringLiteral("--compare \"%1\": split, side ya da single bekleniyordu.")
+                          .arg(parser.value(compareOpt));
+    }
 
     if (parser.isSet(sizeOpt)) {
         const QSize size = parseSize(parser.value(sizeOpt));

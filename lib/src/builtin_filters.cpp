@@ -269,7 +269,8 @@ void addConvolutionFilters(FilterRegistry& r) {
     const auto key = [](int i) { return "k" + std::to_string(i / 3) + std::to_string(i % 3); }; // satır, sütun
     std::vector<ParamSpec> params;
     for (int i = 0; i < 9; ++i)
-        params.push_back(ParamSpec::real(key(i), labels[static_cast<std::size_t>(i)], -10.0, 10.0, i == 4 ? 1.0 : 0.0, 0.5));
+        params.push_back(ParamSpec::real(key(i), labels[static_cast<std::size_t>(i)], -10.0, 10.0, i == 4 ? 1.0 : 0.0, 0.5)
+                             .inGrid("Ağırlıklar", i / 3, i % 3)); // arayüzde 3 × 3 kutu
     params.push_back(ParamSpec::real("divisor", "Bölen (0 = toplam)", 0.0, 100.0, 0.0, 0.5));
     params.push_back(ParamSpec::integer("offset", "Ofset", -255, 255, 0));
     params.push_back(ParamSpec::boolean("absolute", "Mutlak değer", false));

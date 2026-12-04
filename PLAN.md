@@ -355,44 +355,76 @@ tek seferde çarpılıp toplanır → derleyici SIMD ile vektörleştirir (Gauss
 
 ## 7. GUI tasarımı
 
+Faz 5'te yenilendi (tasarım Claude Design'da üç pano olarak hazırlandı: ana pencere, boş durum, renkler ve
+bileşenler; sonra Qt'ye aktarıldı):
+
 ```text
-┌────────────────────────────────────────────────────────────────┐
-│ Dosya   Düzen   Görünüm   Yardım                               │
-│ [Aç] [Kaydet] [Geri al] [İleri al]                             │
-├──────────────┬────────────────────────┬────────────────────────┤
-│ FİLTRELER    │  Orijinal              │  Sonuç                 │
-│ v Nokta      │                        │                        │
-│   Gri ton    │                        │                        │
-│   Negatif    │       [ resim ]        │       [ resim ]        │
-│   Gamma      │                        │                        │
-│ v Bulanık    │                        │                        │
-│ > Gaussian   ├────────────────────────┴────────────────────────┤
-│   Median     │ Sigma  [=====|---------]  2.0                   │
-│ v Kenar      │ [x] Canlı önizleme       [ Uygula ]             │
-│   Sobel      │ Histogram: (QPainter ile çubuk grafik)          │
-├──────────────┴─────────────────────────────────────────────────┤
-│ 1920x1080 RGB  |  Gaussian Blur: 14 ms  |  Adım 3/3            │
-└────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────────┐
+│ ImageLab Dosya Düzen Görünüm Yardım | örnek.png  Geri al İleri al [Aç][Kaydet] │
+├────────────────┬─────────────────────────────────────┬─────────────────────────┤
+│ [Filtre ara  ] │                                     │ Histogram [Parl.|RGB]   │
+│ v Renk       7 │  ┌───────────────┬───────────────┐  │  ..::|||::..  .:|:.     │
+│   Gri tonlama  │  │ Önce          │         Sonra │  │ Ortalama  Std    Aralık │
+│   Negatif      │  │               │               │  ├─────────────────────────┤
+│  [Sepya      ] │  │    girdi     <│>    sonuç     │  │ Sepya              Renk │
+│   Gamma        │  │               │               │  │ Yoğunluk           0,80 │
+│ > Geometri   5 │  │               │               │  │ =============o------    │
+│ > Bulanık    3 │  └───────────────┴───────────────┘  │ (o) Canlı önizleme      │
+│ > Kenar      4 │                                     │ [Varsayılanlar][Uygula] │
+│ > Histogram  2 │                                     ├─────────────────────────┤
+│                │                                     │ Geçmiş           2 adım │
+│                │                                     │ (0) Orijinal            │
+│                │                                     │ (1) Parlaklık / Kontrast│
+│                │                                     │ (2) Gamma düzeltme      │
+│                │                                     │                         │
+│ 24 filtre,     │  [Bölünmüş|Yan yana|Tek] - %112 +   │ [Geri al][İleri al]     │
+│ 7 kategori     │                                     │                         │
+├────────────────┴─────────────────────────────────────┴─────────────────────────┤
+│ İpucu / mesaj    x 120, y 48   girdi → sonuç   720 × 480   2 ms   2 adım       │
+└────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 **Özellikler (öncelik sırası)**
 1. ✅ Aç / Kaydet (`QFileDialog`) — okuma ve yazma `imglib::load/save` ile.
 2. ✅ Sol panel: filtre ağacı, `FilterRegistry`'den otomatik (+ arama kutusu).
 3. ✅ Parametre paneli, `ParamSpec`'ten otomatik slider + spinbox / onay kutusu / açılır liste.
-4. ✅ Önce / sonra yan yana; canlı önizleme (40 ms gecikmeyle birleştirilir; kapalıyken F5).
+4. ✅ Önce / sonra karşılaştırması; canlı önizleme (40 ms gecikmeyle birleştirilir; kapalıyken F5).
 5. ✅ **Uygula** → sonuç "güncel resim" olur → filtreler zincirlenir. **Orijinale dön** hepsini geri alır.
-6. Geri al / ileri al + uygulanan adımlar listesi (resim yığını, sınırlı). — Faz 5
+6. ✅ Geri al / ileri al + uygulanan adımlar listesi (resim yığını, bellek sınırlı). — Faz 5
 7. ✅ Durum çubuğu: boyut, kanal, işlem süresi (`std::chrono`), adım sayısı.
-8. Arka planda işleme (`QtConcurrent::run` + `QFutureWatcher`) → büyük resimde pencere donmaz. — Faz 5
-9. Histogram widget'ı (`QPainter`), sürükle-bırak, zoom. — Faz 5
-10. Özel 3×3 çekirdeğin dokuz ağırlığı alt alta kaydırıcı yerine 3 × 3 kutu ızgarası olarak. — Faz 5
+8. ✅ Arka planda işleme (`QtConcurrent::run` + `QFutureWatcher`) → büyük resimde pencere donmaz. — Faz 5
+9. ✅ Histogram widget'ı (`QPainter`), sürükle-bırak, zoom. — Faz 5
+10. ✅ Özel 3×3 çekirdeğin dokuz ağırlığı alt alta kaydırıcı yerine 3 × 3 kutu ızgarası olarak. — Faz 5
 
 Faz 3'te ayrıca: **tarif kaydet / uygula** (CLI ile aynı biçim; GUI sonucu = CLI sonucu, bayt bayt), yapay **örnek görüntü**,
 otomatik kontrol için komut satırı seçenekleri (`--sample --apply --filter --recipe --save --save-recipe --screenshot`),
 Qt'nin hazır metinleri için Türkçe çeviri (`qtbase_tr.qm`).
 
-Kod: `apps/gui/` → `imagelab_gui` statik kütüphanesi (`MainWindow`, `ParamPanel`, `ImageView`, `QtBridge`) +
-ince `main.cpp`. Arayüz testleri (`tests/test_gui.cpp`, Qt Test) bu kütüphaneye bağlanır ve pencereyi ekransız sürer.
+Faz 5'te:
+- **Geçmiş** (`History`): orijinal + her adımın tarifi ve sonucu. Geri al / ileri al, listeden bir adıma atlama;
+  geri alınanlar yeni adım uygulanana kadar silinmez. Ara sonuçlar bellek sınırını (varsayılan 512 MiB) aşarsa
+  eskiler atılır ve gerekince tariften yeniden hesaplanır (orijinal ve o anki görüntü hiç atılmaz).
+- **Arka planda önizleme** (`Previewer`, Qt Concurrent): yalnızca en son istek hesaplanır, aradakiler atlanır;
+  200 ms'den uzun süren hesapta "Hesaplanıyor…" etiketi ve kayan çubuk görünür. Hatalar sonuç olarak gelir.
+- **Karşılaştırma:** bölünmüş (sürüklenen çizgi; solda girdi, sağda sonuç), yan yana, tek (basılı tutunca girdi);
+  kısayollar B / Y / T, seçim hatırlanır. Sonucun boyu değişirse bölünmüş yerine yan yana gösterilir.
+  Ortak yakınlaştırma (%5 – %3200, imlecin altındaki nokta yerinde kalır), yüzen araç çubuğu (dar pencerede yalnız simge).
+- **Histogram:** sonuç dolu alan + girdi çizgi; RGB kipinde kanallar "ekran" karışımıyla; log ölçeği. Tek dev tepe
+  geri kalanı ezmesin diye ölçek üst sınırı sıfır olmayan kutuların %95'lik değerinin 2,2 katı ("tepeler kırpıldı").
+  Altında ortalama (girdiye göre farkı), standart sapma, aralık.
+- **Karşılama ekranı:** bırakma alanı (dosya sürüklenince vurgulanır), örnek görüntü, son açılan 5 dosya
+  (silinmişler gösterilmez), kısayollar. **Filtre paneli:** kategori başına filtre sayısı (aramada eşleşen sayısı),
+  açık bırakılan kategoriler hatırlanır. **Durum çubuğu:** imlecin altındaki piksel (girdi → sonuç, renk örneğiyle),
+  boyut (değişirse "A → B"), süre, adım.
+- **Tema** (`Theme`): koyu, tonsuz gri zeminler (görüntünün renkleri çevreden etkilenmesin), tek vurgu rengi;
+  panel zeminine karşıtlık: ana yazı 15:1, ikincil 7:1, en soluk okunur yazı 5,5:1. Simgeler kodla çizilir (her ölçekte
+  keskin, ek dosya yok). Klavye odak halkası yalnızca klavyeyle gelince; panel kaydırılırken odakta olmayan
+  kaydırıcı tekerlekle değişmez; geri alınan adım yalnız renkle değil eğik yazıyla da ayrılır.
+- **Ayarlar** `QSettings` (INI): `%APPDATA%\ImageLab\ImageLab.ini`. Komut satırına `--compare` ve `--settings-dir`.
+
+Kod: `apps/gui/` → `imagelab_gui` statik kütüphanesi (`MainWindow`, `ParamPanel`, `ImageView`, `HistogramView`,
+`History`, `Previewer`, `EmptyState`, `Theme`, `Widgets`, `Delegates`, `QtBridge`) + ince `main.cpp`. Arayüz testleri
+(`tests/test_gui.cpp`, Qt Test) bu kütüphaneye bağlanır ve pencereyi ekransız sürer.
 
 **Qt ↔ imglib köprüsü** (tek dosyada, `QtBridge.cpp`):
 
@@ -445,7 +477,7 @@ Filtre adları `Filter::id()`'den gelir: CLI ve GUI aynı registry'yi kullanır,
 | **2** ✅ | Nokta işlemleri · geometri · LUT · `Filter` / `FilterRegistry` / `Pipeline` (kütüphane tarafı) · CLI `-f` / `--list` / `--recipe` | Hepsi CLI'dan çalışıyor, testli | 2–3 gün |
 | **3** ✅ | GUI: aç, filtre ağacı + arama, otomatik parametre paneli, önce/sonra, canlı önizleme, **Uygula** ile zincirleme, kaydet, tarif kaydet/uygula · Qt Test arayüz testleri | **İlk demo edilebilir sürüm** | 3–4 gün |
 | **4** ✅ | `Kernel` + konvolüsyon + `BorderMode` · box (kayan toplam) / Gauss (ayrılabilir) · keskinleştirme + unsharp · median (Huang) · Sobel / Prewitt / Laplace / kabartma · histogram + eşitleme + otomatik kontrast · özel 3×3 çekirdek (12 yeni filtre) | Yeni filtreler GUI'de kendiliğinden görünüyor | 3–5 gün |
-| **5** | Geri/ileri al + adım listesi · arka plan işleme · süre ölçümü · histogram widget · sürükle-bırak | Akıcı, cilalı uygulama | 2–3 gün |
+| **5** ✅ | Geri/ileri al + adım listesi · arka plan işleme · süre ölçümü · histogram widget · sürükle-bırak · yakınlaştırma · yeni arayüz tasarımı (koyu tema, bölünmüş karşılaştırma, karşılama ekranı, son açılanlar) | Akıcı, cilalı uygulama | 2–3 gün |
 | **6** | Önce Otsu + bağlı bileşen → hazır zincirler (§0) · sonra diğer bonuslar (§6) | Belge tarama ve nesne sayma tek tıkla çalışıyor | esnek |
 | **7** | README · rapor · ekran görüntüleri · dağıtım scripti | Başka PC'de çalışan zip | 1–2 gün |
 

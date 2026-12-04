@@ -92,6 +92,32 @@ TEST(Filter, InvalidDefinitionsAreRejected) {
     EXPECT_THROW((void)FunctionFilter({"ok", "x", "Test", "", {}}, nullptr), std::invalid_argument);
 }
 
+TEST(Filter, GridHintsAreValidated) {
+    const auto same = [](const Image& src, const Params&) { return FilterOutput{src, {}}; };
+    const auto make = [&](std::vector<ParamSpec> params) {
+        return std::make_unique<FunctionFilter>(FilterInfo{"ok", "Tamam", "Test", "", std::move(params)}, same);
+    };
+    const auto cell = [](const char* key, int row, int column) {
+        return ParamSpec::real(key, key, 0, 1, 0, 0.1).inGrid("g", row, column);
+    };
+    EXPECT_NO_THROW((void)make({cell("a", 0, 0), cell("b", 0, 1), cell("c", 1, 0)}));
+    EXPECT_NO_THROW((void)make({cell("a", 0, 0), ParamSpec::real("b", "B", 0, 1, 0, 0.1).inGrid("h", 0, 0)})); // başka ızgara
+    EXPECT_THROW((void)make({cell("a", 0, 0), cell("b", 0, 0)}), std::invalid_argument);           // aynı hücre
+    EXPECT_THROW((void)make({cell("a", -1, 0)}), std::invalid_argument);                           // negatif
+    EXPECT_THROW((void)make({cell("a", 0, ParamSpec::kMaxGridSide)}), std::invalid_argument);     // sınır dışı
+    EXPECT_THROW((void)make({ParamSpec::boolean("a", "A", false).inGrid("g", 0, 0)}), std::invalid_argument); // sayı değil
+
+    const ParamSpec original = ParamSpec::real("k", "K", 0, 1, 0, 0.1);
+    const ParamSpec placed = original.inGrid("g", 2, 1);
+    EXPECT_TRUE(original.grid.empty()); // kopyası değişir, kendisi değil
+    EXPECT_EQ(placed.grid, "g");
+    EXPECT_EQ(placed.row, 2);
+    EXPECT_EQ(placed.column, 1);
+    const Filter& kernel = builtins().get("kernel3x3");
+    EXPECT_EQ(kernel.findParam("k12")->row, 1);
+    EXPECT_EQ(kernel.findParam("k12")->column, 2);
+}
+
 // ---------------------------------------------------------------- FilterRegistry
 
 TEST(Registry, AddFindCreate) {

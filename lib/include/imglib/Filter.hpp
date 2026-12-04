@@ -35,6 +35,17 @@ struct ParamSpec {
     double step = 0.1;                // arayüzde bir adım
     std::vector<std::string> choices; // yalnızca Choice: indeks → görünen ad
 
+    // Arayüz düzeni ipucu (isteğe bağlı). Aynı ızgara adını taşıyan sayı parametreleri kaydırıcı yerine
+    // tek bir tabloda, (satır, sütun) hücrelerinde küçük kutular olarak gösterilir: ör. 3×3 çekirdeğin
+    // dokuz ağırlığı. Ad boşsa parametre normal satırdır. Komut satırı ve tarifler bundan etkilenmez.
+    std::string grid;
+    int row = 0;
+    int column = 0;
+    static constexpr int kMaxGridSide = 8;
+
+    // Kopyasını ızgara hücresine yerleştirir: ParamSpec::real(...).inGrid("Ağırlıklar", 0, 2)
+    [[nodiscard]] ParamSpec inGrid(std::string gridName, int gridRow, int gridColumn) const;
+
     [[nodiscard]] static ParamSpec real(std::string key, std::string label, double min, double max, double def,
                                         double step);
     [[nodiscard]] static ParamSpec integer(std::string key, std::string label, int min, int max, int def);

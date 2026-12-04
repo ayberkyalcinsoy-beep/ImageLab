@@ -66,6 +66,14 @@ ParamSpec ParamSpec::choice(std::string key, std::string label, std::vector<std:
     return s;
 }
 
+ParamSpec ParamSpec::inGrid(std::string gridName, int gridRow, int gridColumn) const {
+    ParamSpec s = *this;
+    s.grid = std::move(gridName);
+    s.row = gridRow;
+    s.column = gridColumn;
+    return s;
+}
+
 // ---------------------------------------------------------------- Filter
 
 Filter::Filter(FilterInfo info) : info_(std::move(info)) {
@@ -81,6 +89,18 @@ Filter::Filter(FilterInfo info) : info_(std::move(info)) {
         if (s.kind == ParamKind::Choice &&
             (s.choices.empty() || s.min != 0.0 || s.max != static_cast<double>(s.choices.size()) - 1.0))
             fail(info_.id, "'" + s.key + "' seçenek listesi hatalı");
+        if (!s.grid.empty()) {
+            if (s.kind != ParamKind::Real && s.kind != ParamKind::Int)
+                fail(info_.id, "'" + s.key + "' ızgarada yalnızca sayı parametresi olabilir");
+            if (s.row < 0 || s.column < 0 || s.row >= ParamSpec::kMaxGridSide || s.column >= ParamSpec::kMaxGridSide)
+                fail(info_.id, "'" + s.key + "' ızgara hücresi 0–" + std::to_string(ParamSpec::kMaxGridSide - 1) +
+                                   " aralığında olmalı");
+            for (std::size_t j = 0; j < i; ++j) {
+                const ParamSpec& o = info_.params[j];
+                if (o.grid == s.grid && o.row == s.row && o.column == s.column)
+                    fail(info_.id, "'" + o.key + "' ile '" + s.key + "' aynı ızgara hücresinde");
+            }
+        }
     }
 }
 
