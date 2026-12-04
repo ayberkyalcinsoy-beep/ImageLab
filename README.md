@@ -15,6 +15,24 @@ Uygulamada bir görüntü açılır, kütüphanedeki filtreler uygulanır, sonu�
 | `imglib_tests` | GoogleTest birim testleri |
 | `imagelab_gui_tests` | Qt Test arayüz testleri (pencere ekransız açılır, kullanıcı gibi sürülür) |
 
+## Filtreler
+
+7 kategoride 24 filtre. Arayüz ve komut satırı aynı kayıt defterini kullanır: her filtre iki tarafta da aynı kimlikle
+çalışır, parametreleri `imglib-cli --list` gösterir.
+
+| Kategori | Filtreler (kimlik) |
+|---|---|
+| Renk | gri tonlama `grayscale` · negatif `invert` · parlaklık/kontrast `brightness_contrast` · gamma `gamma` · eşikleme `threshold` · sepya `sepia` · posterleştirme `posterize` |
+| Geometri | çevir `flip` · 90° döndür `rotate` · kırp `crop` · ölçekle `scale` · yeniden boyutlandır `resize` |
+| Bulanıklaştırma | kutu `box_blur` · Gauss `gaussian` · medyan `median` |
+| Keskinleştirme | keskinleştir `sharpen` · keskinlik maskesi `unsharp` |
+| Kenar bulma | Sobel `sobel` · Prewitt `prewitt` · Laplace `laplacian` · kabartma `emboss` |
+| Histogram | histogram eşitleme `equalize` · otomatik kontrast `auto_contrast` |
+| Konvolüsyon | özel 3×3 çekirdek `kernel3x3` |
+
+Komşuluk filtrelerinde görüntü kenarının nasıl doldurulacağı seçilebilir: uzat (en yakın piksel), yansıt ya da sıfır.
+Kutu bulanıklığının hızı yarıçaptan bağımsızdır (kayan toplam); Gauss iki 1B geçişle, medyan kayan histogramla hesaplanır.
+
 ## Derleme (Windows, MSYS2 UCRT64)
 
 Gerekenler: `C:\msys64` altında MSYS2 ve UCRT64 paketleri:
@@ -73,6 +91,11 @@ imglib-cli --list                        # filtreler ve parametreleri
 # filtre zinciri: -f adımları sırayla uygulanır, her adımın süresi yazdırılır
 imglib-cli foto.jpg -f grayscale -f "gamma gamma=1.8" -o sonuc.png
 imglib-cli foto.jpg --recipe tarif.txt -o sonuc.png
+
+# tuz-biber gürültüsünü sil, sonra kenarları bul
+imglib-cli gurultulu.png -f "median radius=1" -f "gaussian sigma=1.5" -f sobel -o kenarlar.png
+# soluk fotoğrafı canlandır: uçlardan %1 kırparak kontrastı ger, sonra hafif keskinleştir
+imglib-cli soluk.jpg -f "auto_contrast clip=1" -f "unsharp sigma=1.5 amount=0.8" -o canli.jpg
 ```
 
 Tarif dosyası: her satır bir adım, `#` sonrası yorum.

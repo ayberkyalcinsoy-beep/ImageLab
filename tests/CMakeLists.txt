@@ -14,6 +14,8 @@ add_executable(imglib_tests
     test_point.cpp
     test_geometry.cpp
     test_filter.cpp
+    test_neighborhood.cpp
+    test_histogram.cpp
 )
 target_link_libraries(imglib_tests PRIVATE imglib GTest::gtest_main imagelab_warnings)
 

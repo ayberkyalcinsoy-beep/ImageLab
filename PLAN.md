@@ -301,24 +301,27 @@ private:
 | Nokta | Eşikleme | sabit eşik → siyah/beyaz |
 | Geometri | Yatay/dikey çevir, 90° döndür, kırp | indeks dönüşümü |
 | Geometri | Yeniden boyutlandır | en yakın komşu + bilinear |
-| Komşuluk | Genel konvolüsyon | `Kernel` + `BorderMode` |
-| Komşuluk | Box blur, Gauss blur | Gauss **ayrılabilir**: yatay + dikey 1D geçiş |
-| Komşuluk | Keskinleştirme | 3×3 çekirdek veya unsharp mask |
-| Komşuluk | Median filtre | komşuluk + `std::nth_element`; tuz-biber gürültüsünü siler |
-| Kenar | Sobel | `Gx`, `Gy` → `√(Gx² + Gy²)`, 0–255'e ölçekle |
-| Histogram | Hesaplama + eşitleme | birikimli dağılım (CDF) ile yeniden eşleme |
+| Komşuluk | Genel konvolüsyon | `Kernel` + `BorderMode` (uzat / yansıt / sıfır); kenar kararı önceden hesaplanan indeks tablosunda |
+| Komşuluk | Box blur, Gauss blur | Box: **kayan toplam** → yarıçaptan bağımsız O(1)/piksel. Gauss **ayrılabilir**: yatay + dikey 1D geçiş |
+| Komşuluk | Keskinleştirme | 3×3 çekirdek ve unsharp mask (eşikli) |
+| Komşuluk | Median filtre | **Huang kayan histogramı**: pencere kayınca yalnızca giren/çıkan sütun güncellenir, ortanca adım adım kaydırılır; tuz-biber gürültüsünü siler. Testte referans `std::nth_element` |
+| Kenar | Sobel | ayrılabilir `[−1 0 1] × [1 2 1]` → `Gx`, `Gy` → `√(Gx² + Gy²)`, 0–255'e ölçekle |
+| Histogram | Hesaplama + eşitleme | birikimli dağılım (CDF) ile yeniden eşleme; renkli resimde parlaklık (Y) üzerinden, renk farkları korunur |
+
+Bu tablonun hepsi Faz 4'te ✅.
 
 ### İyi olur
 
 | İşlem | Not |
 |---|---|
 | Otsu otomatik eşik | histogramda sınıflar arası varyansı maksimize et |
-| Laplacian, Prewitt | yeni çekirdek, aynı konvolüsyon kodu |
+| ✅ Laplacian, Prewitt | yeni çekirdek, aynı konvolüsyon kodu (Faz 4) |
 | Morfoloji: erozyon, genişleme, açma, kapama | komşulukta min / max |
 | RGB ↔ HSV | ton kaydırma, doygunluk |
-| Sepya, emboss, piksel mozaik, vinyet | demo için etkileyici, yazması kolay |
+| Sepya ✅, emboss ✅, piksel mozaik, vinyet | demo için etkileyici, yazması kolay (sepya Faz 2, emboss Faz 4) |
 | Gürültü ekleme (tuz-biber, Gauss) | median / Gauss ile temizleme demosu |
-| Otomatik kontrast (histogram germe) | min–max normalizasyon |
+| ✅ Otomatik kontrast (histogram germe) | min–max normalizasyon; uçlardan yüzdelik kırpma ile aykırı pikseller yok sayılır (Faz 4) |
+| ✅ Özel 3×3 çekirdek | ağırlıkları kullanıcı girer; bölen, ofset, mutlak değer, kenar modu (Faz 4) |
 
 ### Bonus — yüksek not
 
@@ -331,7 +334,24 @@ private:
 | Bilateral filtre | kenarı koruyan yumuşatma |
 | Keyfi açıyla döndürme | ters eşleme + bilinear |
 | Çok çekirdekli işleme | satırları `std::jthread`'lere böl; tek / çok iş parçacığı hız tablosu |
-| Integral image | O(1) box blur; büyük çekirdekte dramatik hızlanma |
+| Integral image | O(1) box blur; büyük çekirdekte dramatik hızlanma. ✅ Faz 4'te **kayan toplamla** yapıldı: aynı O(1), tam görüntü boyu tablo yerine satır başına toplam |
+
+### Faz 4 hız ölçümü
+
+2880 × 1920 RGB (5,5 MP), tek iş parçacığı, GCC `-O3` (Release), her filtre ayrı çalıştırılıp 3 denemenin en iyisi:
+
+| Filtre | Süre | Yorum |
+|---|---:|---|
+| `box_blur radius=2` / `radius=50` | 60 / 61 ms | yarıçaptan bağımsız (kayan toplam) |
+| `gaussian sigma=2` / `sigma=20` | 77 / 392 ms | ayrılabilir: 2 × 13 / 2 × 121 dokunuş (tam 2B'de 169 / 14 641) |
+| `median radius=1` / `5` / `15` | 164 / 529 / 1425 ms | Huang: piksel başına O(r) |
+| `sharpen` · `unsharp` | 66 · 96 ms | |
+| `sobel` · `prewitt` · `laplacian` · `emboss` | 71 · 73 · 39 · 33 ms | kenarlar gri tek kanalda hesaplanır |
+| `equalize` · `auto_contrast` | 25 · 59 ms | histogram + 256'lık tablo |
+| `kernel3x3` (keskinleştirme) | 65 ms | sıfır ağırlıklar atlanır |
+
+İç döngüler düz bellek üzerinde çalışır: satır kenarları genişletilmiş bir kopyaya alınır, her ağırlık için bütün satır
+tek seferde çarpılıp toplanır → derleyici SIMD ile vektörleştirir (Gauss σ=20'de 1324 → 392 ms). Çok çekirdek Faz 6'da.
 
 ## 7. GUI tasarımı
 
@@ -365,6 +385,7 @@ private:
 7. ✅ Durum çubuğu: boyut, kanal, işlem süresi (`std::chrono`), adım sayısı.
 8. Arka planda işleme (`QtConcurrent::run` + `QFutureWatcher`) → büyük resimde pencere donmaz. — Faz 5
 9. Histogram widget'ı (`QPainter`), sürükle-bırak, zoom. — Faz 5
+10. Özel 3×3 çekirdeğin dokuz ağırlığı alt alta kaydırıcı yerine 3 × 3 kutu ızgarası olarak. — Faz 5
 
 Faz 3'te ayrıca: **tarif kaydet / uygula** (CLI ile aynı biçim; GUI sonucu = CLI sonucu, bayt bayt), yapay **örnek görüntü**,
 otomatik kontrol için komut satırı seçenekleri (`--sample --apply --filter --recipe --save --save-recipe --screenshot`),
@@ -423,7 +444,7 @@ Filtre adları `Filter::id()`'den gelir: CLI ve GUI aynı registry'yi kullanır,
 | **1** ✅ | `BasicImage<T>` · PPM/PGM/BMP okuma-yazma · stb ile PNG/JPG | `imglib-cli a.jpg -o b.png` çalışıyor, roundtrip testleri yeşil | 2–3 gün |
 | **2** ✅ | Nokta işlemleri · geometri · LUT · `Filter` / `FilterRegistry` / `Pipeline` (kütüphane tarafı) · CLI `-f` / `--list` / `--recipe` | Hepsi CLI'dan çalışıyor, testli | 2–3 gün |
 | **3** ✅ | GUI: aç, filtre ağacı + arama, otomatik parametre paneli, önce/sonra, canlı önizleme, **Uygula** ile zincirleme, kaydet, tarif kaydet/uygula · Qt Test arayüz testleri | **İlk demo edilebilir sürüm** | 3–4 gün |
-| **4** | Konvolüsyon + `BorderMode` · box/Gauss · keskinleştirme · median · Sobel · histogram + eşitleme | Yeni filtreler GUI'de kendiliğinden görünüyor | 3–5 gün |
+| **4** ✅ | `Kernel` + konvolüsyon + `BorderMode` · box (kayan toplam) / Gauss (ayrılabilir) · keskinleştirme + unsharp · median (Huang) · Sobel / Prewitt / Laplace / kabartma · histogram + eşitleme + otomatik kontrast · özel 3×3 çekirdek (12 yeni filtre) | Yeni filtreler GUI'de kendiliğinden görünüyor | 3–5 gün |
 | **5** | Geri/ileri al + adım listesi · arka plan işleme · süre ölçümü · histogram widget · sürükle-bırak | Akıcı, cilalı uygulama | 2–3 gün |
 | **6** | Önce Otsu + bağlı bileşen → hazır zincirler (§0) · sonra diğer bonuslar (§6) | Belge tarama ve nesne sayma tek tıkla çalışıyor | esnek |
 | **7** | README · rapor · ekran görüntüleri · dağıtım scripti | Başka PC'de çalışan zip | 1–2 gün |

@@ -6,6 +6,9 @@ add_library(imglib STATIC
     src/io/stb.cpp
     src/ops/point.cpp
     src/ops/geometry.cpp
+    src/ops/neighborhood.cpp
+    src/ops/histogram.cpp
+    src/Kernel.cpp
     src/Filter.cpp
     src/FilterRegistry.cpp
     src/Pipeline.cpp

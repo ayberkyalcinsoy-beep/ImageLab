@@ -113,7 +113,9 @@ TEST(Registry, BuiltinsAreRegisteredOnce) {
     registerBuiltinFilters();
     EXPECT_EQ(r.size(), n);
     for (const char* id : {"grayscale", "invert", "brightness_contrast", "gamma", "threshold", "sepia", "posterize",
-                           "flip", "rotate", "crop", "scale", "resize"})
+                           "flip", "rotate", "crop", "scale", "resize", "box_blur", "gaussian", "median", "sharpen",
+                           "unsharp", "sobel", "prewitt", "laplacian", "emboss", "equalize", "auto_contrast",
+                           "kernel3x3"})
         EXPECT_NE(r.find(id), nullptr) << id;
     const auto categories = r.categories();
     ASSERT_GE(categories.size(), 2u);
