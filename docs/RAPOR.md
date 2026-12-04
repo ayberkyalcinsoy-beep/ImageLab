@@ -43,15 +43,15 @@ Projede neler var:
 
 ```mermaid
 flowchart TB
-    gui["<b>ImageLab</b> · Qt 6 Widgets<br/>MainWindow · ParamPanel · ImageView · HistogramView<br/>History · Previewer · QtBridge (Image ↔ QImage)"]
-    cli["<b>imglib-cli</b><br/>-f adımları · --recipe · --list · --bench"]
-    subgraph lib["imglib: statik kütüphane, Qt bağımlılığı yok"]
-        api["Filter · FilterRegistry · Pipeline<br/>(39 yerleşik filtre, tarif metni)"]
-        ops["ops: nokta · geometri · komşuluk · histogram<br/>bölütleme · Hough · efekt"]
-        core["BasicImage · PixelAllocator · Kernel<br/>BorderMode · parallelFor (iş parçacığı havuzu)"]
-        io["io: BMP, PGM/PPM (elle yazıldı) · PNG, JPEG (stb)"]
+    gui["<b>ImageLab</b> · Qt 6<br/>pencere · önizleme<br/>geçmiş · histogram"]
+    cli["<b>imglib-cli</b><br/>-f · --recipe<br/>--list · --bench"]
+    subgraph lib["imglib · Qt'siz kütüphane"]
+        api["<b>Filtre API'si</b><br/>Filter · FilterRegistry<br/>Pipeline · tarif"]
+        io["<b>io</b><br/>BMP · PGM/PPM (elle)<br/>PNG · JPEG (stb)"]
+        ops["<b>ops</b><br/>nokta · geometri<br/>komşuluk · histogram<br/>bölütleme · Hough<br/>efekt"]
+        core["<b>çekirdek</b><br/>BasicImage · Kernel<br/>PixelAllocator<br/>parallelFor (havuz)"]
     end
-    tests["tests: GoogleTest · Qt Test · komut satırı"]
+    tests["<b>tests</b><br/>GoogleTest · Qt Test<br/>komut satırı"]
     gui --> api
     gui --> io
     cli --> api
@@ -59,8 +59,7 @@ flowchart TB
     api --> ops
     ops --> core
     io --> core
-    tests -.-> lib
-    tests -.-> gui
+    lib <-.- tests
 ```
 
 **Bağımlılık kuralları**
@@ -204,14 +203,14 @@ dizi okuması yapılır.
 |---|---|
 | Gri tonlama (ITU-R BT.601) | $Y = 0.299R + 0.587G + 0.114B$ |
 | Negatif | $p' = 255 - p$ |
-| Parlaklık / kontrast | $p' = c\,(p - 127.5) + 127.5 + b$ (kontrast orta griden gerilir; $c = 1$ değiştirmez) |
-| Gamma | $p' = 255\,(p/255)^{1/\gamma}$ ($\gamma > 1$ aydınlatır) |
+| Parlaklık / kontrast | $p' = c\thinspace (p - 127.5) + 127.5 + b$ (kontrast orta griden gerilir; $c = 1$ değiştirmez) |
+| Gamma | $p' = 255\thinspace (p/255)^{1/\gamma}$ ($\gamma > 1$ aydınlatır) |
 | Eşikleme | $Y \ge t$ ise $p' = 255$, değilse $0$ |
 | Posterleştirme ($L$ seviye) | $k = \lfloor pL/256 \rfloor$, $p' = \mathrm{round}(255k/(L-1))$ |
 | Ton / doygunluk (HSV) | $h' = (h + \Delta h) \bmod 360$, $s' = \min(1, k_s s)$, $v' = \min(1, k_v v)$ |
 
 Sepya klasik matrisle hesaplanır; sonuç 255'e kırpılır, ardından özgün renkle karıştırılır:
-$p' = p + m\,(\mathrm{sepya}(p) - p)$. Burada $m = 0$ görüntüyü değiştirmez, $m = 1$ tam sepyadır.
+$p' = p + m\thinspace (\mathrm{sepya}(p) - p)$. Burada $m = 0$ görüntüyü değiştirmez, $m = 1$ tam sepyadır.
 
 ```math
 \begin{pmatrix} R' \\ G' \\ B' \end{pmatrix} =
@@ -227,8 +226,8 @@ RGB'den HSV'ye gidip geri dönmek kayıpsızdır, yani $(0, 1, 1)$ ayarı görü
 
 - **Çevirme, 90° döndürme, kırpma.** Yalnızca indeksler yer değiştirir, örnekleme yapılmaz, bu yüzden kayıpsızdır.
   Görüntüyü 4 kez 90° döndürmek aynı görüntüyü verir (test).
-- **Yeniden boyutlandırma.** Hedef pikselin merkezi kaynağa eşlenir: $x_s = (x + 0.5)\,W_s/W_h - 0.5$. En yakın komşu
-  yönteminde $\lfloor (x + 0.5)\,W_s/W_h \rfloor$ pikseli alınır. Bilineer yöntemde dört komşunun ağırlıklı ortalaması
+- **Yeniden boyutlandırma.** Hedef pikselin merkezi kaynağa eşlenir: $x_s = (x + 0.5)\thinspace W_s/W_h - 0.5$. En yakın komşu
+  yönteminde $\lfloor (x + 0.5)\thinspace W_s/W_h \rfloor$ pikseli alınır. Bilineer yöntemde dört komşunun ağırlıklı ortalaması
   kullanılır:
 
   ```math
@@ -279,7 +278,7 @@ vektörleştirmesine izin verir. Örneğin 5,5 MP bir görüntüde, tek iş par�
 
   Önce satırlar, sonra sütunlar işlenir. Piksel başına iş sabittir ve yarıçaptan bağımsızdır: r = 2'de 60 ms, r = 50'de 61 ms.
 - **Gauss.** Ağırlıklar $w_i = e^{-i^2/2\sigma^2} / \sum_j e^{-j^2/2\sigma^2}$, yarıçap $\lceil 3\sigma \rceil$'dır.
-  2B Gauss ayrılabilir, yani $G(x, y) = G(x)\,G(y)$; bu yüzden önce yatay, sonra dikey 1B geçiş yapılır.
+  2B Gauss ayrılabilir, yani $G(x, y) = G(x)\thinspace G(y)$; bu yüzden önce yatay, sonra dikey 1B geçiş yapılır.
   σ = 1,5'te 11 × 11 = 121 çarpma yerine 2 × 11 = 22 çarpma yeter.
 - **Medyan.** Penceredeki değerlerin ortancasıdır; tuz-biber gürültüsünü kenarları yaymadan siler. **Huang'ın kayan
   histogramı** kullanıldı: pencere sağa kayınca 256 kutulu histograma giren sütun eklenir, çıkan sütun çıkarılır. Ortanca
@@ -381,7 +380,7 @@ $\mathrm{cdf}(v) = \sum_{u \le v} h(u)$ olarak tanımlanır.
   Renkli görüntüde varsayılan yöntem parlaklığa göre eşitlemedir: $Y$ eşitlenir ve pikselin üç kanalına aynı fark
   $T(Y) - Y$ eklenir, böylece renk tonu korunur. "Her kanal ayrı" seçeneği renkleri kaydırabilir.
 - **Otomatik kontrast.** Önce iki uçtan pikselin %c'si (aykırı değerler) atılır. Kalan en koyu ton $L$ ve en açık ton $H$,
-  doğrusal olarak $p' = 255\,(p - L)/(H - L)$ ile gerilir. Bütün kanallara aynı tablo uygulandığı için renk dengesi bozulmaz.
+  doğrusal olarak $p' = 255\thinspace (p - L)/(H - L)$ ile gerilir. Bütün kanallara aynı tablo uygulandığı için renk dengesi bozulmaz.
   Sisli göl örneğinde tonlar 121–206 aralığından 0–255'e gerildi.
 
 ![Otomatik kontrast](img/otokontrast.jpg)
@@ -437,7 +436,7 @@ için daha güçlü aşındırma gerekir, o da hücreleri küçültür.*
 
 - **Gürültü.** İki tür var: tuz-biber (piksellerin %p'si rastgele siyah ya da beyaz olur) ve Gauss (her kanala
   $\mathcal{N}(0, \sigma^2)$ eklenir). Rastgele sayılar SplitMix64 üretecinden gelir; normal dağılım Box–Muller dönüşümüyle
-  elde edilir: $z = \sqrt{-2\ln u_1}\,\cos(2\pi u_2)$. Her satırın üreteci tohumdan ve satır numarasından türetilir. Bu yüzden
+  elde edilir: $z = \sqrt{-2\ln u_1}\thinspace \cos(2\pi u_2)$. Her satırın üreteci tohumdan ve satır numarasından türetilir. Bu yüzden
   aynı tohum hep aynı gürültüyü verir ve sonuç iş parçacığı sayısından bağımsızdır.
 - **Floyd–Steinberg.** Her kanal $L$ tona yuvarlanır ve yuvarlama hatası henüz işlenmemiş komşulara şu oranlarla dağıtılır
   ($\ast$ işlenen pikseldir):
@@ -450,9 +449,9 @@ için daha güçlü aşındırma gerekir, o da hücreleri küçültür.*
   bu algoritma sıralı çalışır (§8).
 - **Piksel mozaik.** Görüntü b × b karelere bölünür ve her kare kendi ortalama rengine boyanır.
 - **Vinyet.** Merkezden normalize uzaklık elips biçimindedir ve köşede 1 olur: $d = \sqrt{(n_x^2 + n_y^2)/2}$. Buradan
-  $t = \mathrm{clamp}((d - d_0)/(1 - d_0), 0, 1)$ bulunur ve piksel $1 - k\,t^2(3 - 2t)$ ile çarpılır. Bu yumuşak basamak
+  $t = \mathrm{clamp}((d - d_0)/(1 - d_0), 0, 1)$ bulunur ve piksel $1 - k\thinspace t^2(3 - 2t)$ ile çarpılır. Bu yumuşak basamak
   eğrisi sayesinde karartma birden başlamaz.
-- **Özel 3×3 çekirdek.** $g = \sum w_{ij}\,p_{ij} / \text{bölen} + \text{ofset}$. Bölen 0 verilirse ağırlıkların toplamı
+- **Özel 3×3 çekirdek.** $g = \sum w_{ij}\thinspace p_{ij} / \text{bölen} + \text{ofset}$. Bölen 0 verilirse ağırlıkların toplamı
   kullanılır (o da 0 ise 1). Türev çekirdekleri için isteğe bağlı mutlak değer ve kenar modu seçilebilir. Arayüzde dokuz
   ağırlık 3 × 3 kutu ızgarası olarak gösterilir.
 
