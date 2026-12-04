@@ -411,7 +411,7 @@ Filtre adları `Filter::id()`'den gelir: CLI ve GUI aynı registry'yi kullanır,
 | Faz | İş | Bitti sayılır | Tahmini |
 |---|---|---|---|
 | **0** ✅ | Kurulum (§2) · klasör adını düzelt · `git init` · CMake iskeleti (lib + cli + gui + tests) | VS Code'dan derleniyor, boş Qt penceresi açılıyor, boş test geçiyor | 1 gün |
-| **1** | `BasicImage<T>` · PPM/PGM/BMP okuma-yazma · stb ile PNG/JPG | `imglib-cli a.jpg -o b.png` çalışıyor, roundtrip testleri yeşil | 2–3 gün |
+| **1** ✅ | `BasicImage<T>` · PPM/PGM/BMP okuma-yazma · stb ile PNG/JPG | `imglib-cli a.jpg -o b.png` çalışıyor, roundtrip testleri yeşil | 2–3 gün |
 | **2** | Nokta işlemleri · geometri · LUT · `Filter` / `FilterRegistry` / `Pipeline` (kütüphane tarafı) · CLI `-f` / `--list` / `--recipe` | Hepsi CLI'dan çalışıyor, testli | 2–3 gün |
 | **3** | GUI: aç, filtre ağacı, otomatik parametre paneli, önce/sonra, kaydet | **İlk demo edilebilir sürüm** | 3–4 gün |
 | **4** | Konvolüsyon + `BorderMode` · box/Gauss · keskinleştirme · median · Sobel · histogram + eşitleme | Yeni filtreler GUI'de kendiliğinden görünüyor | 3–5 gün |

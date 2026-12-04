@@ -31,3 +31,16 @@ ctest --preset release
 ```
 
 VS Code: *CMake Tools* eklentisi presetleri kendisi bulur (`release` / `debug`).
+
+## Komut satırı aracı
+
+Derlenen araç: `build\release\apps\cli\imglib-cli.exe`
+
+```powershell
+imglib-cli foto.jpg -o foto.png          # biçim dönüştür (biçim uzantıdan seçilir)
+imglib-cli foto.png -o kucuk.jpg -q 60   # JPEG kalitesi 1-100
+imglib-cli --info foto.jpg               # boyut, kanal, kanal ortalamaları
+```
+
+Biçimler: PNG ve JPEG (stb_image ile); BMP ve PPM/PGM (`lib/src/io/` altında elle yazılmış kodlayıcılar).
+Türkçe karakterli dosya adları desteklenir.
