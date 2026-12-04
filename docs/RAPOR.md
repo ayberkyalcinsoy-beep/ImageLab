@@ -245,23 +245,24 @@ RGB'den HSV'ye gidip geri dönmek kayıpsızdır, yani $(0, 1, 1)$ ayarı görü
   yönteminde $\lfloor (x + 0.5)\thinspace W_s/W_h \rfloor$ pikseli alınır. Bilineer yöntemde dört komşunun ağırlıklı ortalaması
   kullanılır:
 
-  ```math
-  p' = (1-f_x)(1-f_y)\,p_{00} + f_x(1-f_y)\,p_{10} + (1-f_x)f_y\,p_{01} + f_x f_y\,p_{11}
-  ```
+```math
+p' = (1-f_x)(1-f_y)\,p_{00} + f_x(1-f_y)\,p_{10} + (1-f_x)f_y\,p_{01} + f_x f_y\,p_{11}
+```
 
-  Sütunların komşu indeksleri ve ağırlıkları her satırda yeniden hesaplanmaz, bir kez tabloya alınır.
+Sütunların komşu indeksleri ve ağırlıkları her satırda yeniden hesaplanmaz, bir kez tabloya alınır.
+
 - **Serbest açıyla döndürme (ters eşleme).** Her hedef piksel için kaynaktaki karşılığı bulunur ve bilineer olarak örneklenir.
   Böylece hedefte boşluk kalmaz; ileri eşlemede ise delikler oluşurdu.
 
-  ```math
-  \begin{pmatrix} x_s \\ y_s \end{pmatrix} =
-  \begin{pmatrix} \cos\theta & \sin\theta \\ -\sin\theta & \cos\theta \end{pmatrix}
-  \begin{pmatrix} x - c'_x \\ y - c'_y \end{pmatrix} + \begin{pmatrix} c_x \\ c_y \end{pmatrix}
-  ```
+```math
+\begin{pmatrix} x_s \\ y_s \end{pmatrix} =
+\begin{pmatrix} \cos\theta & \sin\theta \\ -\sin\theta & \cos\theta \end{pmatrix}
+\begin{pmatrix} x - c'_x \\ y - c'_y \end{pmatrix} + \begin{pmatrix} c_x \\ c_y \end{pmatrix}
+```
 
-  Tuval genişletilirse yeni boyut $W' = \lceil W\lvert\cos\theta\rvert + H\lvert\sin\theta\rvert \rceil$ ve
-  $H' = \lceil W\lvert\sin\theta\rvert + H\lvert\cos\theta\rvert \rceil$ olur. Örneğin 480 × 320 bir görüntü 20°'de
-  561 × 465'e çıkar. Kaynağın dışına düşen yerler arka plan rengini alır; alfa kanalı varsa o yerler saydam olur.
+Tuval genişletilirse yeni boyut $W' = \lceil W\lvert\cos\theta\rvert + H\lvert\sin\theta\rvert \rceil$ ve
+$H' = \lceil W\lvert\sin\theta\rvert + H\lvert\cos\theta\rvert \rceil$ olur. Örneğin 480 × 320 bir görüntü 20°'de
+561 × 465'e çıkar. Kaynağın dışına düşen yerler arka plan rengini alır; alfa kanalı varsa o yerler saydam olur.
 
 ![Serbest açıyla döndürme](img/dondurme.jpg)
 
@@ -287,11 +288,12 @@ vektörleştirmesine izin verir. Örneğin 5,5 MP bir görüntüde, tek iş par�
 - **Kutu bulanıklığı.** (2r+1)² pencerenin ortalamasıdır ve **kayan toplamla** hesaplanır: pencere bir piksel kayınca giren
   değer eklenir, çıkan değer çıkarılır.
 
-  ```math
-  S(x+1) = S(x) + f(x + r + 1) - f(x - r)
-  ```
+```math
+S(x+1) = S(x) + f(x + r + 1) - f(x - r)
+```
 
-  Önce satırlar, sonra sütunlar işlenir. Piksel başına iş sabittir ve yarıçaptan bağımsızdır: r = 2'de 60 ms, r = 50'de 61 ms.
+Önce satırlar, sonra sütunlar işlenir. Piksel başına iş sabittir ve yarıçaptan bağımsızdır: r = 2'de 60 ms, r = 50'de 61 ms.
+
 - **Gauss.** Ağırlıklar $w_i = e^{-i^2/2\sigma^2} / \sum_j e^{-j^2/2\sigma^2}$, yarıçap $\lceil 3\sigma \rceil$'dır.
   2B Gauss ayrılabilir, yani $G(x, y) = G(x)\thinspace G(y)$; bu yüzden önce yatay, sonra dikey 1B geçiş yapılır.
   σ = 1,5'te 11 × 11 = 121 çarpma yerine 2 × 11 = 22 çarpma yeter.
@@ -304,18 +306,18 @@ vektörleştirmesine izin verir. Örneğin 5,5 MP bir görüntüde, tek iş par�
 
 - **Bilateral (kenar koruyan yumuşatma).** Bir komşunun ağırlığı hem uzaklığına hem de renk farkına bağlıdır:
 
-  ```math
-  g(\mathbf{p}) = \frac{\sum_{\mathbf{q}} w(\mathbf{p}, \mathbf{q})\, f(\mathbf{q})}{\sum_{\mathbf{q}} w(\mathbf{p}, \mathbf{q})},
-  \qquad
-  w(\mathbf{p}, \mathbf{q}) = e^{-\lVert \mathbf{p} - \mathbf{q} \rVert^2 / 2\sigma_s^2}\;
-                              e^{-\lVert f(\mathbf{p}) - f(\mathbf{q}) \rVert^2 / 2\sigma_r^2}
-  ```
+```math
+g(\mathbf{p}) = \frac{\sum_{\mathbf{q}} w(\mathbf{p}, \mathbf{q})\, f(\mathbf{q})}{\sum_{\mathbf{q}} w(\mathbf{p}, \mathbf{q})},
+\qquad
+w(\mathbf{p}, \mathbf{q}) = e^{-\lVert \mathbf{p} - \mathbf{q} \rVert^2 / 2\sigma_s^2}\;
+                            e^{-\lVert f(\mathbf{p}) - f(\mathbf{q}) \rVert^2 / 2\sigma_r^2}
+```
 
-  Kenarın öbür yakasındaki piksellerin rengi çok farklı olduğu için neredeyse hiç sayılmazlar. Pencere yarıçapı
-  $\lceil 2\sigma_s \rceil$'dır. Üstel fonksiyon döngüde hiç çağrılmaz: uzaklık ağırlıkları her pencere konumu için, renk
-  ağırlıkları her kanal farkı (0–255) için önceden tabloya alınır. Kanalların Gauss'larının çarpımı, Öklid uzaklığının
-  Gauss'una eşittir: $\prod_c e^{-d_c^2/2\sigma^2} = e^{-\sum_c d_c^2/2\sigma^2}$. Bu yüzden üç tablo okuması formülün
-  tam karşılığını verir.
+Kenarın öbür yakasındaki piksellerin rengi çok farklı olduğu için neredeyse hiç sayılmazlar. Pencere yarıçapı
+$\lceil 2\sigma_s \rceil$'dır. Üstel fonksiyon döngüde hiç çağrılmaz: uzaklık ağırlıkları her pencere konumu için, renk
+ağırlıkları her kanal farkı (0–255) için önceden tabloya alınır. Kanalların Gauss'larının çarpımı, Öklid uzaklığının
+Gauss'una eşittir: $\prod_c e^{-d_c^2/2\sigma^2} = e^{-\sum_c d_c^2/2\sigma^2}$. Bu yüzden üç tablo okuması formülün
+tam karşılığını verir.
 
 ### 6.4 Keskinleştirme
 
@@ -342,11 +344,11 @@ Renkli girdi önce griye çevrilir; çıktı tek kanallıdır.
 - **Sobel ve Prewitt.** Yatay ve dikey türev, ayrılabilir çekirdeklerle hesaplanır. Prewitt'te $[1\ 2\ 1]$ yerine
   $[1\ 1\ 1]$ kullanılır. Büyüklük, en güçlü kenar 255 olacak biçimde ölçeklenir ya da doğrudan kırpılır.
 
-  ```math
-  G_x = \begin{bmatrix} 1 \\ 2 \\ 1 \end{bmatrix} \begin{bmatrix} -1 & 0 & 1 \end{bmatrix} * f, \qquad
-  G_y = \begin{bmatrix} -1 \\ 0 \\ 1 \end{bmatrix} \begin{bmatrix} 1 & 2 & 1 \end{bmatrix} * f, \qquad
-  \lvert \nabla f \rvert = \sqrt{G_x^2 + G_y^2}
-  ```
+```math
+G_x = \begin{bmatrix} 1 \\ 2 \\ 1 \end{bmatrix} \begin{bmatrix} -1 & 0 & 1 \end{bmatrix} * f, \qquad
+G_y = \begin{bmatrix} -1 \\ 0 \\ 1 \end{bmatrix} \begin{bmatrix} 1 & 2 & 1 \end{bmatrix} * f, \qquad
+\lvert \nabla f \rvert = \sqrt{G_x^2 + G_y^2}
+```
 
 - **Laplace.** İkinci türevin mutlak değeridir. 4 komşulu `[0 1 0; 1 −4 1; 0 1 0]` çekirdeği ya da köşegenlerle 8 komşulu
   çekirdek kullanılır.
@@ -366,18 +368,17 @@ Renkli girdi önce griye çevrilir; çıktı tek kanallıdır.
 
 - **Hough doğru dönüşümü.** Her doğru normal biçimde yazılır:
 
-  ```math
-  \rho = x\cos\theta + y\sin\theta, \qquad \theta \in [0^\circ, 180^\circ), \quad
-  \rho \in [-\lceil \sqrt{W^2 + H^2}\,\rceil,\ \lceil \sqrt{W^2 + H^2}\,\rceil]
-  ```
+```math
+\rho = x\cos\theta + y\sin\theta, \qquad \theta \in [0^\circ, 180^\circ), \quad
+\rho \in [-\lceil \sqrt{W^2 + H^2}\,\rceil,\ \lceil \sqrt{W^2 + H^2}\,\rceil]
+```
 
-  Canny'nin bulduğu her kenar pikseli, içinden geçebilecek bütün doğrulara oy verir: her θ adımı (1°) için bir ρ değeri.
-  Birikim dizisinde çok oy toplayan (ρ, θ) hücreleri görüntüdeki doğrulardır. Oylama θ'ya göre bölünür: her iş parçacığı
-  yalnızca kendi θ satırlarına yazdığı için kilit gerekmez. Ardından 3 × 3 yerel tepeler oy sırasıyla alınır. Seçilmiş bir
-  doğruya çok yakın olan aday (|Δθ| < 4° ve |Δρ| köşegenin %2'sinden, en az 8 pikselden küçük) aynı çizginin kopyası sayılıp
-  atlanır; θ ≈ 0° ile θ ≈ 180°
-  aynı doğrultu olduğundan yakınlık bu sarmayla da denenir. Bir doğru için gereken en az oy, görüntünün kısa kenarının
-  %30'udur.
+Canny'nin bulduğu her kenar pikseli, içinden geçebilecek bütün doğrulara oy verir: her θ adımı (1°) için bir ρ değeri.
+Birikim dizisinde çok oy toplayan (ρ, θ) hücreleri görüntüdeki doğrulardır. Oylama θ'ya göre bölünür: her iş parçacığı
+yalnızca kendi θ satırlarına yazdığı için kilit gerekmez. Ardından 3 × 3 yerel tepeler oy sırasıyla alınır. Seçilmiş bir
+doğruya çok yakın olan aday (|Δθ| < 4° ve |Δρ| köşegenin %2'sinden, en az 8 pikselden küçük) aynı çizginin kopyası sayılıp
+atlanır; θ ≈ 0° ile θ ≈ 180° aynı doğrultu olduğundan yakınlık bu sarmayla da denenir. Bir doğru için gereken en az oy,
+görüntünün kısa kenarının %30'udur.
 
 ![Hough ile yol kenarları ve ufuk](img/hough.jpg)
 
@@ -388,12 +389,13 @@ $\mathrm{cdf}(v) = \sum_{u \le v} h(u)$ olarak tanımlanır.
 
 - **Eşitleme.**
 
-  ```math
-  T(v) = \mathrm{round}\!\left(\frac{\mathrm{cdf}(v) - \mathrm{cdf}_{\min}}{N - \mathrm{cdf}_{\min}} \cdot 255\right)
-  ```
+```math
+T(v) = \mathrm{round}\!\left(\frac{\mathrm{cdf}(v) - \mathrm{cdf}_{\min}}{N - \mathrm{cdf}_{\min}} \cdot 255\right)
+```
 
-  Renkli görüntüde varsayılan yöntem parlaklığa göre eşitlemedir: $Y$ eşitlenir ve pikselin üç kanalına aynı fark
-  $T(Y) - Y$ eklenir, böylece renk tonu korunur. "Her kanal ayrı" seçeneği renkleri kaydırabilir.
+Renkli görüntüde varsayılan yöntem parlaklığa göre eşitlemedir: $Y$ eşitlenir ve pikselin üç kanalına aynı fark
+$T(Y) - Y$ eklenir, böylece renk tonu korunur. "Her kanal ayrı" seçeneği renkleri kaydırabilir.
+
 - **Otomatik kontrast.** Önce iki uçtan pikselin %c'si (aykırı değerler) atılır. Kalan en koyu ton $L$ ve en açık ton $H$,
   doğrusal olarak $p' = 255\thinspace (p - L)/(H - L)$ ile gerilir. Bütün kanallara aynı tablo uygulandığı için renk dengesi bozulmaz.
   Sisli göl örneğinde tonlar 121–206 aralığından 0–255'e gerildi.
@@ -409,12 +411,13 @@ süzgeç düz bölgeleri temizler, kenarları korur (zincir: eşitleme → bilat
 - **Otsu eşikleme.** Eşik t pikselleri iki sınıfa ayırır; sınıfların ağırlıkları $\omega_0, \omega_1$, ortalamaları
   $\mu_0, \mu_1$'dir. Sınıflar arası varyansı en büyük yapan eşik seçilir:
 
-  ```math
-  t^{*} = \arg\max_{t}\; \omega_0(t)\,\omega_1(t)\,\big[\mu_0(t) - \mu_1(t)\big]^2
-  ```
+```math
+t^{*} = \arg\max_{t}\; \omega_0(t)\,\omega_1(t)\,\big[\mu_0(t) - \mu_1(t)\big]^2
+```
 
-  Bütün eşikler histogram üzerinde birikimli toplamlarla tek geçişte denenir. Aynı varyansı veren bir eşik aralığı varsa
-  (iki küme arasındaki boş tonlar) ortadaki seçilir. Tek tonlu görüntüde eşik 128'dir.
+Bütün eşikler histogram üzerinde birikimli toplamlarla tek geçişte denenir. Aynı varyansı veren bir eşik aralığı varsa
+(iki küme arasındaki boş tonlar) ortadaki seçilir. Tek tonlu görüntüde eşik 128'dir.
+
 - **Uyarlamalı eşik.** Her piksel kendi penceresinin ortalamasıyla karşılaştırılır: $Y < m_r(x, y) - c$ ise $p' = 0$,
   değilse $255$. Ortalama, kutu bulanıklığıyla (kayan toplam, piksel başına O(1)) hesaplanır. Gölgeli bir sayfada tek eşik
   sayfanın bir kısmını karartır; yerel ortalama ise ışıktaki değişimi izler.
@@ -423,16 +426,17 @@ süzgeç düz bölgeleri temizler, kenarları korur (zincir: eşitleme → bilat
 
 - **Morfoloji.** Yapı elemanı B üzerinde en küçük (aşındırma) ya da en büyük (genişletme) değer alınır:
 
-  ```math
-  (f \ominus B)(\mathbf{x}) = \min_{\mathbf{b} \in B} f(\mathbf{x} + \mathbf{b}), \qquad
-  (f \oplus B)(\mathbf{x}) = \max_{\mathbf{b} \in B} f(\mathbf{x} + \mathbf{b})
-  ```
+```math
+(f \ominus B)(\mathbf{x}) = \min_{\mathbf{b} \in B} f(\mathbf{x} + \mathbf{b}), \qquad
+(f \oplus B)(\mathbf{x}) = \max_{\mathbf{b} \in B} f(\mathbf{x} + \mathbf{b})
+```
 
-  *Açma* önce aşındırır sonra genişletir; küçük parlak lekeleri ve ince köprüleri siler. *Kapama* önce genişletir sonra
-  aşındırır; küçük koyu delikleri doldurur. Kare eleman ayrılabilir, önce satırlar sonra sütunlar işlenir. Disk elemanı
-  ($dx^2 + dy^2 \le r^2 + r$) için aynı satır işlemi her satırda o satırın yarı genişliğiyle uygulanır. İşlem bütün satır
-  üzerinde tek seferde yapıldığı için vektörleşir. Test, kaba kuvvet başvuru uygulamasıyla aynı sonucu bekler
-  (`Morphology.MatchesBruteForceReference`).
+*Açma* önce aşındırır sonra genişletir; küçük parlak lekeleri ve ince köprüleri siler. *Kapama* önce genişletir sonra
+aşındırır; küçük koyu delikleri doldurur. Kare eleman ayrılabilir, önce satırlar sonra sütunlar işlenir. Disk elemanı
+($dx^2 + dy^2 \le r^2 + r$) için aynı satır işlemi her satırda o satırın yarı genişliğiyle uygulanır. İşlem bütün satır
+üzerinde tek seferde yapıldığı için vektörleşir. Test, kaba kuvvet başvuru uygulamasıyla aynı sonucu bekler
+(`Morphology.MatchesBruteForceReference`).
+
 - **Bağlı bileşen etiketleme.** İki geçişli birleşim-bul (union-find) kullanılır:
   1. İlk geçişte her ön plan pikseli sol ve üst komşularının (8 komşulukta köşegenlerin de) etiketini alır. İki farklı etiket
      karşılaşırsa birleştirilir; küçük numara kök olur.
@@ -456,12 +460,13 @@ için daha güçlü aşındırma gerekir, o da hücreleri küçültür.*
 - **Floyd–Steinberg.** Her kanal $L$ tona yuvarlanır ve yuvarlama hatası henüz işlenmemiş komşulara şu oranlarla dağıtılır
   ($\ast$ işlenen pikseldir):
 
-  ```math
-  \begin{bmatrix} & \ast & \tfrac{7}{16} \\ \tfrac{3}{16} & \tfrac{5}{16} & \tfrac{1}{16} \end{bmatrix}
-  ```
+```math
+\begin{bmatrix} & \ast & \tfrac{7}{16} \\ \tfrac{3}{16} & \tfrac{5}{16} & \tfrac{1}{16} \end{bmatrix}
+```
 
-  Satırlar yılan gibi, bir sağa bir sola taranır; böylece yönlü desen oluşmaz. Her piksel öncekinin hatasını beklediği için
-  bu algoritma sıralı çalışır (§8).
+Satırlar yılan gibi, bir sağa bir sola taranır; böylece yönlü desen oluşmaz. Her piksel öncekinin hatasını beklediği için
+bu algoritma sıralı çalışır (§8).
+
 - **Piksel mozaik.** Görüntü b × b karelere bölünür ve her kare kendi ortalama rengine boyanır.
 - **Vinyet.** Merkezden normalize uzaklık elips biçimindedir ve köşede 1 olur: $d = \sqrt{(n_x^2 + n_y^2)/2}$. Buradan
   $t = \mathrm{clamp}((d - d_0)/(1 - d_0), 0, 1)$ bulunur ve piksel $1 - k\thinspace t^2(3 - 2t)$ ile çarpılır. Bu yumuşak basamak
